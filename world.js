@@ -1,3 +1,4 @@
+import { showroom } from "./showcase";
 import { makeDriver, dock } from "./driver";
 import { sites, elevation } from "./sites";
 import { buildScenery } from "./scenery";
@@ -365,7 +366,12 @@ export function build(boat, layout, color, spec, track = 0) {
   dust.frustumCulled = false;
   dust.count = 0;
   scene.add(dust);
+  let display;
+  function preview(index) {
+    return (display ??= showroom(spec, index, color, skyFor, grass, gravel));
+  }
   function dispose() {
+    display?.dispose();
     let materials = new Set();
     scene.traverse((o) => {
       if (o.isReflector) o.dispose();
@@ -404,6 +410,7 @@ export function build(boat, layout, color, spec, track = 0) {
     width,
     target,
     dust,
+    preview,
     dispose,
   };
 }

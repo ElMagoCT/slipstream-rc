@@ -1298,6 +1298,20 @@ let aim = new V(),
   last = performance.now(),
   nextHud = 0;
 function draw(dt, input) {
+  const display = !running && tour < 0 && !active && !review;
+  const slot = models.indexOf(selected);
+  if (display && !cfg.boat) {
+    w.preview(slot).render(
+      renderer,
+      camera.aspect,
+      elapsed,
+      menu === "Garage" ? orbit : 0,
+      w.car.paint.color,
+    );
+    snap = true;
+    return;
+  }
+
   let { car, ghost, sun, time, target, dust, scene } = w,
     b = cfg.boat,
     spd = Math.abs(s.v),
@@ -1316,6 +1330,14 @@ function draw(dt, input) {
     ),
     fw = new V(-sn, 0, -cs),
     right = new V(cs, 0, -sn);
+  if (display && b) {
+    // Open water, well clear of the free-drive launch ramps.
+    pos.set(
+      -5 + (slot % 6),
+      unit * (0.008 + 0.002 * Math.sin(elapsed * 2)),
+      18 + (slot % 4),
+    );
+  }
   time.value = b && running ? s.t : elapsed;
   w.chop.value = b ? (tune().chop ?? 20) * 0.01 : 0.2;
   if (b && running && !s.air && !s.beach)
@@ -1325,7 +1347,12 @@ function draw(dt, input) {
       (Math.sin(2.1 * s.x + 1.1 * s.z + s.t * 3.2) +
         0.56 * Math.sin(1.5 * s.z - 1.3 * s.x - s.t * 2.7));
   car.root.position.copy(pos);
-  car.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
+  car.root.rotation.set(
+    s.pitch,
+    display && b ? 0.35 * Math.sin(slot) : s.yaw,
+    s.roll,
+    "YXZ",
+  );
   let lift = b
     ? 0.027 * (1 - Math.cos(s.roll) * Math.cos(s.pitch))
     : Math.max(
@@ -1455,6 +1482,7 @@ function draw(dt, input) {
     ).multiplyScalar(unit * (b ? 1.24 : 1) * Math.max(1, 1.64 / camera.aspect));
     if ((cfg.layout === 5 || cfg.layout === 6) && menu !== "Garage")
       offset.set(-1.16 * unit, 0.26 * unit, 0.28 * unit);
+    if (display && b) offset.z *= -1;
     if (menu === "Garage") offset.applyAxisAngle(new V(0, 1, 0), orbit);
     eye.add(offset);
     look.y += unit * (b ? 0.068 : 0.125);

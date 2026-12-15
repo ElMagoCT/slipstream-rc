@@ -1,3 +1,4 @@
+import { createWake } from "./wake";
 import { driverView, positionDriver, moveDriver } from "./driver";
 import { views, courseView } from "./tour";
 import { sites, elevation } from "./sites";
@@ -399,6 +400,8 @@ function show(page = "Drive") {
     t.balance ??= Math.round(profile().front * 1000) / 10;
     t.ballast ??= 0;
     t.damping ??= 100;
+    t.punch ??= 70;
+    t.dragBrake ??= 4;
   } else {
     t.trim ??= 50;
     t.chop ??= 20;
@@ -528,7 +531,11 @@ function show(page = "Drive") {
             slider(t, "ballast", "Payload", 0, 40)
           : slider(t, "balance", "Front weight", 33, 62) +
             slider(t, "ballast", "Added weight", 0, 40) +
-            slider(t, "damping", "Shock damping", 50, 155)) +
+            slider(t, "damping", "Shock damping", 50, 155) +
+            (profile().crawl
+              ? ""
+              : slider(t, "punch", "Launch punch", 0, 100) +
+                slider(t, "dragBrake", "Neutral drag brake", 0, 100))) +
         btn("stock", "Reset setup");
     if (page === "Radio") panel = "<h2>Radio setup</h2><div id=radio></div>";
     if (page === "Settings")
@@ -1170,6 +1177,7 @@ function draw(dt, input) {
     spd = Math.abs(s.v),
     sn = Math.sin(s.yaw),
     cs = Math.cos(s.yaw);
+  if (b) (w.wake ??= createWake(scene))(s, tape, w.spec);
   w.ramps.visible = !cfg.timed;
   w.decor.visible = !b || !!cfg.timed;
   let unit = w.spec.scale,
@@ -1205,7 +1213,17 @@ function draw(dt, input) {
   for (let { pivot, wheel, f } of car.wheels) {
     pivot.position.y =
       w.spec.radius / unit + (s.air ? -0.016 : s.travel[wheelIndex++] / unit);
-    pivot.rotation.y = f < 0 ? -s.steer * 0.44 : 0;
+    // Use the same steering limit as the tire model, with Ackermann geometry.
+    let angle = s.steer * tune().lock * 0.005 * (w.spec.crawl ? 1.5 : 1);
+    if (s.v > 1.8)
+      angle /= 1 + 0.008 * s.v * s.v * clamp((s.v - 1.8) / 2.3, 0, 1);
+    pivot.rotation.y =
+      f < 0
+        ? -Math.atan2(
+            Math.tan(angle),
+            1 - (pivot.position.x * unit * Math.tan(angle)) / w.spec.wb,
+          )
+        : 0;
     wheel.rotation.x = s.spin - (w.spec.rwd && f < 0 ? s.extraSpin || 0 : 0);
   }
   sun.position.copy(pos).add(new V(6, 9, 4));

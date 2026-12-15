@@ -56,6 +56,18 @@ All cars can crawl. Tap L below 5 km/h to change range. Watch the slip indicator
 
 The first negative car input applies the brake. Release to neutral and press again within 0.82 seconds to engage reverse. Under Settings, choose Immediate reverse for one continuous input. Boats keep direct reverse. Fixed driver stand zoom keeps the viewing angle constant as the vehicle moves away.
 
+### Practicing throttle control
+
+Pick the MT14R in high range. Under Garage, set **Launch punch** to zero, launch from rest and watch the slip trace in Replay. Repeat at 100%. Punch changes how quickly drive builds. **Neutral drag brake** changes how far the car coasts when you release the trigger. Low range and dedicated crawlers keep their hill-holding brake. These controls draw on [Hobbywing's ESC guide](https://www.hobbywing.com/en/uploads/file/20221025/d0059bc6371af23595bc812d9ae89c31.pdf#page=3). The percentages are simulator settings.
+
+Try a bumpy stretch like the forest section in [RC Buyer's MT14R run](https://www.youtube.com/watch?v=W4kI0EtHfNA&t=517s). As the suspension unloads over a crest the tires lose grip. Ease into the trigger as the truck settles. The torque available at the wheels falls as speed builds.
+
+### Reading the water
+
+Watch the thin trail behind the boat in [MrMad2424's 4S Blackjack pass](https://www.youtube.com/watch?v=suuuOmUcCkg&t=272s). Make a wide arc and lift off. Look for the bow settling and the wake spreading along the line you took. The wake is visual only. The propeller can temporarily lose thrust in chop and after a jump. The [Blackjack 24 V2 manual](https://www.horizonhobby.com/on/demandware.static/-/Sites-horizon-master/default/dwb8263aed/Manuals/PRB08049_MANUAL_EN.pdf#page=7) describes the effect of choppy water at speed.
+
+The videos provide visual references. Motor response, tire forces, hull angles and propeller engagement are estimates. The handling tests in **npm test** measure simulation behavior only. For example, starting at 10 m/s on level pavement, the simulated MT14R coasts down to 9.30 m/s in half a second with no drag brake and 5.93 m/s at 70%.
+
 ### Reference cars
 
 | Class | Reference | Wheelbase |

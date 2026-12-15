@@ -6,7 +6,7 @@
     "measure": "esbuild report.js --bundle --platform=node --outfile=dist/report.cjs && node dist/report.cjs",
     "build": "esbuild main.js --bundle --minify --outfile=docs/bundle.js",
     "start": "npm run build && electron docs",
-    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs && npm run measure && esbuild view-check.js --bundle --platform=node --outfile=dist/view.cjs && node dist/view.cjs && node test.cjs",
+    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && esbuild handling.js --bundle --platform=node --outfile=dist/handling.cjs && node dist/handling.cjs && esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs && npm run measure && esbuild view-check.js --bundle --platform=node --outfile=dist/view.cjs && node dist/view.cjs && node test.cjs",
     "package": "npm run build && node package.cjs"
   },
   "dependencies": {

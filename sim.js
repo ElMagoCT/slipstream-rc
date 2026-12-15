@@ -10,6 +10,9 @@ export function reset(w) {
   return {
     height: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
     extraSpin: 0,
+    motor: 0,
+    bite: 1,
+    loadFactor: 1,
     gear: "N",
     pull: false,
     reverseWindow: 0,
@@ -173,7 +176,9 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   const trim = boat ? ((tune.trim ?? 50) - 50) / 50 : 0,
     chop = boat ? (tune.chop ?? 20) / 100 : 0;
-  const planing = boat ? clamp((Math.abs(s.v) - 1.2) / 4, 0, 1) : 0;
+  // Transition scales with the square root of waterline length.
+  const hullScale = Math.sqrt(scale / 0.66);
+  const planing = boat ? clamp((Math.abs(s.v) / hullScale - 1.2) / 4, 0, 1) : 0;
   const wave = boat
     ? Math.sin(2.1 * s.x + 1.1 * s.z + s.t * 3.2) +
       0.56 * Math.sin(1.5 * s.z - 1.3 * s.x - s.t * 2.7)
@@ -263,16 +268,56 @@ export function step(s, w, boat, tune, input, h, timed) {
   let thrust =
     gas * (braking ? tune.brake * 0.16 : drive * power * (gas < 0 ? 0.46 : 1));
   let drag = drive * (s.v / top) * Math.abs(s.v / top);
+  if (!boat && !crawl && !low) {
+    // Near stall the ESC limits current. As motor speed rises, back EMF
+    // reduces available wheel torque. Separate rolling loss from that taper.
+    const cmd = braking ? 0 : gas;
+    const slew = 3 + 0.19 * (tune.punch ?? 70);
+    s.motor =
+      cmd * s.motor < 0 || Math.abs(cmd) < Math.abs(s.motor)
+        ? cmd
+        : s.motor + clamp(cmd - s.motor, -slew * h, slew * h);
+    const motorLimit = Math.min(18.9 * (rwd ? 1 - front : 1), drive);
+    const rolling = 0.055 * top;
+    const loaded =
+      (top *
+        (Math.sqrt(rolling * rolling + 4 * drive * motorLimit) - rolling)) /
+      (2 * drive);
+    const aero = 0.16 * motorLimit;
+    const loadTorque = aero + 0.055 * loaded;
+    drag = Math.sign(s.v) * aero * (speed / loaded) ** 2;
+    if (braking) {
+      thrust *= 1 + 0.38 * clamp((speed - 9) / 8, 0, 1);
+    } else {
+      let fraction = Math.abs(s.motor) * (gas < 0 ? 0.46 : 1);
+      thrust =
+        Math.sign(gas) *
+        Math.max(
+          0,
+          drive * fraction * power - ((drive - loadTorque) * speed) / loaded,
+        );
+    }
+    limit *= s.loadFactor;
+  } else s.motor = gas;
   if (boat) {
+    // Propeller unloads on wave crests and needs time to re-engage after a jump.
+    let exposed = s.air
+      ? 1
+      : clamp((wave - 0.48) * chop * planing * (0.6 + 0.25 * trim), 0, 0.85);
+    s.bite = mix(
+      s.bite,
+      1 - exposed,
+      1 - Math.exp(-h * (exposed > 1 - s.bite ? 36 : 8)),
+    );
     // Displacement resistance peaks before the hull planes. Bow-down trim wets more surface.
     drag *=
       1 +
       0.29 * Math.sin(planing * Math.PI) +
       0.095 * Math.max(0, -trim) +
       0.078 * chop * chop +
-      0.12 * Math.abs(s.steer) * planing;
-    if (!braking)
-      thrust *= 1 - 0.15 * chop * Math.max(0, wave - 0.55) * planing;
+      0.12 * Math.abs(s.steer) * planing +
+      0.13 * clamp((Math.abs(s.side) / Math.max(1, speed)) * 4, 0, 1) * planing;
+    if (!braking) thrust *= s.bite * (0.38 + 0.62 * Math.abs(gas));
   }
   let capacity = limit * (rwd && !braking ? 1 - frontLoad : 1);
   const demand =
@@ -321,7 +366,12 @@ export function step(s, w, boat, tune, input, h, timed) {
       Math.max(
         0,
         Math.abs(s.v) -
-          h * (crawl || low ? Math.min(limit, 10) : boat ? 0.25 : 0.71),
+          h *
+            (crawl || low
+              ? Math.min(limit, 10)
+              : boat
+                ? 0.25
+                : 0.31 + (tune.dragBrake ?? 4) * 0.1),
       );
   let wheelie = clamp((s.pitch - s.grade) * 2, 0, 1);
   let angle = s.steer * tune.lock * 0.005 * (crawl ? 1.5 : 1);
@@ -330,7 +380,7 @@ export function step(s, w, boat, tune, input, h, timed) {
         angle *
         (w.spec.turn || 1) *
         (1 - 0.08 * trim) *
-        (0.84 + 0.16 * Math.abs(gas))) /
+        (0.8 + 0.2 * Math.abs(gas) * s.bite)) /
       (0.85 * scale + 0.018 * speed * speed)
     : (-s.v * Math.tan(angle)) / (wb + 0.017 * speed * speed);
   let yawGrip = boat
@@ -494,6 +544,12 @@ export function step(s, w, boat, tune, input, h, timed) {
             0,
             145,
           );
+    // Damped contact load filters brief impacts and unloads tires over crests.
+    s.loadFactor = mix(
+      s.loadFactor,
+      clamp(normal / 9.81, 0.23, 1.23),
+      1 - Math.exp(-h * 32),
+    );
     s.vy += (normal - 9.81) * h;
     s.height += s.vy * h;
     if (s.height < floor - stroke) {
@@ -562,7 +618,8 @@ export function step(s, w, boat, tune, input, h, timed) {
         0.055 * Math.sin(planing * Math.PI) +
         0.065 * trim * planing +
         0.065 * chop * wave * (0.3 + planing) +
-        0.02 * Math.abs(gas)
+        0.02 * Math.abs(gas) * s.bite +
+        0.035 * clamp(s.ax / 10) * planing
       : 0;
     let wheelTorque =
       !boat && ratio > 1.16
@@ -574,10 +631,14 @@ export function step(s, w, boat, tune, input, h, timed) {
         ? (Math.max(0, -s.ax) * cg) / (9.81 * wb * (1 - front))
         : 0;
     const bite = clamp((speed - 5) / 7, 0, 1) * clamp(-rawGas, 0, 1);
-    let brakeTorque = boat ? 0 : Math.max(0, load - 0.46) * bite * 130;
+    let brakeTorque = boat
+      ? 0
+      : Math.max(0, load - 0.46) *
+        bite *
+        (130 + 90 * clamp((speed - 10) / 5, 0, 1));
     if (!boat && lift < -0.48 && s.pr < 0)
       brakeTorque += Math.max(0, -lift - 0.48) * 80;
-    let pitchTarget = bow + s.grade + clamp(ratio, -1, 1) * 0.046;
+    let pitchTarget = bow + s.grade + (boat ? 0 : clamp(ratio, -1, 1) * 0.046);
     s.pr +=
       h *
       ((pitchTarget - s.pitch) * (Math.abs(lift) > 0.12 && !boat ? 50 : 220) -
@@ -590,7 +651,7 @@ export function step(s, w, boat, tune, input, h, timed) {
       boat && speed > (cat ? 13 : 10) && Math.abs(s.steer) > 0.83 && !s.beach
         ? Math.abs(lat) *
           Math.min(1.46, speed / (cat ? 16 : 13)) *
-          Math.max(1, Math.abs(angle) / 0.5) *
+          Math.max(1, (Math.abs(angle) / 0.5) ** 2) *
           (1 + 0.17 * trim + 0.16 * chop * Math.max(0, wave))
         : 0;
     s.overload = mix(

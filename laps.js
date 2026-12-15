@@ -54,8 +54,7 @@ function test(layout, k, real) {
           1,
           Math.max(
             0,
-            ((layout === 6 ? 3.4 : layout === 8 ? 5 : boat ? 6 : 7) - s.v) *
-              1.4,
+            ((layout === 6 ? 3.4 : layout >= 7 ? 5 : boat ? 6 : 7) - s.v) * 1.4,
           ),
         );
     step(
@@ -63,7 +62,11 @@ function test(layout, k, real) {
       w,
       boat,
       { grip: 100, brake: 88, power: 100, lock: 82 },
-      [Math.min(1, Math.max(-1, a)), gas, false],
+      [
+        Math.min(1, Math.max(-1, a)),
+        layout === 7 && s.v > 5.2 ? -Math.min(0.45, (s.v - 5.2) * 0.4) : gas,
+        false,
+      ],
       1 / 120,
       true,
     );

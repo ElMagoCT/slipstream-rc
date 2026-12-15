@@ -84,7 +84,75 @@ for (let t of [
 assert(run(0, 0, "launch")[5] < 0.1);
 assert(run(0, 3, "launch")[5] > 0.5);
 assert.equal(run(0, 3, "turn")[3], "Rolled over");
-assert.equal(run(3, 3, "turn")[3], "Capsized");
+assert(!run(3, 3, "turn")[3]);
 assert(run(2, 0, "crawl")[7] > 20);
 assert(run(3, 1, "shore")[10] > 0 && run(3, 1, "shore")[7] < 65);
 assert(run(3, 2, "ramp")[6] > 0.6);
+
+import { fleet, marine } from "./fleet";
+const power = { power: 100, grip: 100, lock: 82, brake: 88 };
+function setup(hull, k = 3) {
+  let spec0 = spec(k, 1, k === 3 ? 3 : 1);
+  let w = {
+    boat: k === 3,
+    spec: k === 3 ? marine(spec0, hull) : spec0,
+    layout: 0,
+    gates: [
+      { p: { x: k === 3 ? 0 : -22, z: 0 }, r: { x: 0, z: 1 }, a: -Math.PI / 2 },
+    ],
+    road: [],
+    jumps: [],
+    width: 4,
+  };
+  return [w, reset(w)];
+}
+for (let i = 0; i < fleet.length; i++) {
+  const [w, s] = setup(i);
+  s.v = w.spec.top * 0.82;
+  for (let j = 0; j < 360; j++)
+    step(s, w, true, power, [1, 0.6, false], 1 / 120, false);
+  assert(!s.crash, w.spec.name);
+  Object.assign(s, {
+    v: 0,
+    side: 0,
+    roll: 1.6,
+    tip: "roll",
+    sign: 1,
+    crash: "Capsized",
+  });
+  for (let j = 0; j < 370; j++)
+    step(s, w, true, power, [0, 0, false], 1 / 120, false);
+  assert(s.crash && Math.abs(s.roll) > 3);
+  for (let j = 0; j < 370; j++)
+    step(s, w, true, { ...power, auto: true }, [0, 0, false], 1 / 120, false);
+  assert(!s.crash && Math.abs(s.roll) < 0.1);
+  console.log("Stable turn and recovery passed", w.spec.name);
+}
+{
+  const [w, s] = setup(6);
+  s.v = 22;
+  for (let j = 0; j < 360; j++)
+    step(
+      s,
+      w,
+      true,
+      { ...power, lock: 125, grip: 140 },
+      [1, 0.45, false],
+      1 / 120,
+      false,
+    );
+  assert.equal(s.crash, "Capsized");
+}
+for (let k of [0, 2]) {
+  const [w, s] = setup(0, k);
+  let air = 0,
+    peak = 0;
+  for (let j = 0; j < 5000 && s.x < 21; j++) {
+    step(s, w, false, power, [0, 0.65, false], 1 / 120, false);
+    if (s.air) air++;
+    peak = Math.max(s.height, peak);
+  }
+  assert(!s.crash && s.x >= 21 && peak > 1.6);
+  assert(k === 2 ? air === 0 : air > 0);
+  console.log("Dirt traversal", k, peak, air);
+}

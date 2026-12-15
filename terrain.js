@@ -42,20 +42,21 @@ export function shore(x, z, l) {
 }
 export function trail(x, z, l) {
   let a = Math.abs(z),
-    edge = Math.max(0, Math.min(1, (3 - a) * 1.4, (21 - Math.abs(x)) * 0.6));
+    edge = Math.max(0, Math.min(1, (3 - a) * 0.48, (21 - Math.abs(x)) * 0.6));
   if (!edge) return 0;
   let u = x + 18;
+  edge = edge * edge * (3 - 2 * edge);
   return (
     edge *
     (0.13 +
       0.11 * Math.sin(u * 2.3) +
-      0.045 * Math.sin(u * 6 + z * 3) +
-      0.028 * Math.cos(u * 9 - z * 5) +
+      0.033 * Math.sin(u * 6 + z * 3) +
+      0.014 * Math.cos(u * 9 - z * 5) +
       0.6 * Math.exp(-((x + 11) ** 2) / 3) +
       1.5 * Math.exp(-((x + 4) ** 2) / 5) +
       (0.6 + 0.35 * Math.sin(z * 1.5 + l)) * Math.exp(-((x - 3) ** 2) / 9) +
-      1.8 * Math.max(0, 1 - Math.abs(x - 12) * 0.24) +
-      0.045 * Math.sin(z * 12 + x))
+      1.8 * Math.exp(-(((x - 12) / 2.65) ** 2)) +
+      0.022 * Math.sin(z * 10 + x))
   );
 }
 export function rampHeight(w, x, z) {

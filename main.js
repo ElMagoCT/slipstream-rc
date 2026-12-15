@@ -1,3 +1,4 @@
+import { fleet, marine } from "./fleet";
 import { spec, types, sizes, packs } from "./terrain";
 import { recover } from "./sim";
 import pace from "./pace.json";
@@ -21,6 +22,7 @@ let cfg = {
   layout: 0,
   timed: 0,
   kind: 0,
+  hull: 0,
   size: 1,
   pack: 1,
   zoom: [1, 1, 1, 1],
@@ -35,8 +37,15 @@ let cfg = {
   ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
 };
 cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
-const variant = () => [cfg.kind, cfg.size, cfg.pack].join("-"),
-  profile = () => spec(cfg.kind, cfg.size, cfg.pack);
+const boatInfo = () => fleet[cfg.hull],
+  preset = () => cfg.boat && boatInfo().length,
+  vehicleName = () => (cfg.boat ? boatInfo().name : types[cfg.kind]),
+  variant = () =>
+    preset() ? boatInfo().id : [cfg.kind, cfg.size, cfg.pack].join("-"),
+  profile = () => {
+    let p = spec(cfg.kind, cfg.size, cfg.pack);
+    return cfg.boat ? marine(p, cfg.hull) : p;
+  };
 let practice = false,
   drillTime = 0,
   cleared = false,
@@ -75,7 +84,10 @@ const save = () => localStorage.setItem("slipSettings", JSON.stringify(cfg)),
   tune = () =>
     (cfg.setups[variant()] ??= {
       ...stock(),
-      color: ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
+      auto: !!(cfg.boat && boatInfo().auto),
+      color: preset()
+        ? boatInfo().color
+        : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
     }),
   bestKey = () => "pb5-" + variant() + "-" + cfg.layout;
 let orbit = 0,
@@ -233,6 +245,36 @@ const slider = (obj, id, n, a, b, unit = "%") =>
   obj[id] +
   unit +
   "</output></label>";
+function hullMenu() {
+  return (
+    '<div class="fleet"><select aria-label="Boat model" id="hull">' +
+    fleet
+      .map(
+        (f, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === cfg.hull ? "selected" : "") +
+          ">" +
+          f.brand +
+          " " +
+          f.name +
+          (f.length ? " · " + Math.round(f.length) + " mm" : " · Custom") +
+          "</option>",
+      )
+      .join("") +
+    "</select>" +
+    assist() +
+    "</div>"
+  );
+}
+function assist() {
+  return (
+    '<label class="assist"><input type="checkbox" id="assist" ' +
+    (tune().auto ? "checked" : "") +
+    "> Self-righting</label>"
+  );
+}
 function show(page = "Drive") {
   $("hudKeys").textContent =
     current()?.mapping === "standard"
@@ -253,31 +295,46 @@ function show(page = "Drive") {
     panel =
       "<div id=home><div>" +
       tag(
-        [
-          "4WD • Trophy truck",
-          "4WD • Low buggy",
-          "4WD • Rock crawler",
-          "Marine • Deep V",
-        ][cfg.kind] +
-          "　 /　 " +
-          (b ? [47, 75, 99][cfg.size] + " cm" : sizes[cfg.size]) +
-          "　 /　 " +
-          profile().mass.toFixed(2) +
-          " kg",
+        b
+          ? boatInfo().brand +
+              " • " +
+              { cat: "Catamaran", vee: "Deep V", sport: "Sport V" }[
+                profile().shape
+              ] +
+              "　/　" +
+              Math.round(profile().length) +
+              " × " +
+              (profile().estimated ? "≈" : "") +
+              Math.round(profile().beam) +
+              " mm"
+          : [
+              "4WD • Trophy truck",
+              "4WD • Low buggy",
+              "4WD • Rock crawler",
+              "Marine • Deep V",
+            ][cfg.kind] +
+              "　 /　 " +
+              (b ? [47, 75, 99][cfg.size] + " cm" : sizes[cfg.size]) +
+              "　 /　 " +
+              profile().mass.toFixed(2) +
+              " kg",
       ) +
       "<h1>" +
-      types[cfg.kind] +
+      vehicleName() +
       " <em>" +
-      packs[cfg.pack] +
+      profile().cells +
       "S</em></h1>" +
       options("kind", ["Truck", "Buggy", "Crawler", "Boat"]) +
-      "<div class=buildrow>" +
-      options("size", b ? ["47 cm", "75 cm", "99 cm"] : sizes) +
-      options(
-        "pack",
-        packs.map((n) => n + "S"),
-      ) +
-      "</div>" +
+      (b ? hullMenu() : "") +
+      (preset()
+        ? ""
+        : "<div class=buildrow>" +
+          options("size", b ? ["47 cm", "75 cm", "99 cm"] : sizes) +
+          options(
+            "pack",
+            packs.map((n) => n + "S"),
+          ) +
+          "</div>") +
       "</div><div><div class=row>" +
       [0, 1]
         .map((i) =>
@@ -306,7 +363,7 @@ function show(page = "Drive") {
   else {
     if (page === "Garage")
       panel =
-        tag(types[cfg.kind] + "　 " + packs[cfg.pack] + "S") +
+        tag(vehicleName() + "　 " + profile().cells + "S") +
         "<h2>Vehicle setup</h2><p>Drag the vehicle to rotate. Each setup saves automatically.</p><div class=row>" +
         ["#ff5117", "#00bcea", "#f6efdc", "#99ef26", "#9265ff", "#252d38"]
           .map(
@@ -323,6 +380,10 @@ function show(page = "Drive") {
           )
           .join("") +
         "</div><hr>" +
+        (b
+          ? assist() +
+            "<p>Release throttle after capsizing to let the assist roll you upright. Press T in Free drive to practice.</p>"
+          : "") +
         slider(t, "power", "Motor power", 30, 135) +
         slider(t, "lock", b ? "Rudder travel" : "Steering lock", 30, 125) +
         slider(t, "grip", b ? "Hull tracking" : "Tire grip", 45, 150) +
@@ -404,6 +465,18 @@ function show(page = "Drive") {
     restart(false);
     show();
   });
+  if ($("hull"))
+    $("hull").onchange = (e) => {
+      cfg.hull = +e.target.value;
+      save();
+      load();
+      show(page);
+    };
+  if ($("assist"))
+    $("assist").onchange = (e) => {
+      tune().auto = e.target.checked;
+      save();
+    };
   set("go", () => restart());
   for (let k of ["kind", "pack", "size", "layout", "timed", "cam", "rival"])
     for (let i = 0; i < 4; i++)
@@ -434,7 +507,7 @@ function show(page = "Drive") {
     };
   set("stock", () => {
     delete cfg.setups[variant()];
-    if (b) tune().color = "#00bcea";
+    if (b) tune().color = boatInfo().color || "#00bcea";
     w.car.paint.color.set(tune().color);
     save();
     show(page);
@@ -510,6 +583,21 @@ onkeydown = (e) => {
   keys.add(e.code);
   if (running) {
     e.preventDefault();
+    if (
+      e.code === "KeyT" &&
+      cfg.boat &&
+      !cfg.timed &&
+      !s.crash &&
+      !s.beach &&
+      !s.air
+    ) {
+      s.started = true;
+      s.roll = 1.5;
+      s.tip = "roll";
+      s.sign = 1;
+      s.crash = "Capsized";
+      s.rescue = 0;
+    }
     if (e.code === "KeyF") rightVehicle();
     if (e.code === "KeyV") moveStand();
     if (e.code === "Digit0") zoom(0);
@@ -606,7 +694,11 @@ function hudUpdate() {
     $("progress").innerHTML =
       "<small>Practice</small>Reach 26 km/h in a straight line";
   let feedback = s.crash
-    ? s.crash + "　 •　 F to " + (cfg.timed ? "restart" : "recover")
+    ? cfg.boat && tune().auto && !s.beach
+      ? s.rescue
+        ? "Self-righting…"
+        : "Release throttle to self-right"
+      : s.crash + "　 •　 F to " + (cfg.timed ? "restart" : "recover")
     : s.beach
       ? "Grounded　 •　 Reverse or press F"
       : s.air
@@ -622,9 +714,9 @@ function hudUpdate() {
     cams[cfg.cam] + "　" + cfg.zoom[cfg.cam].toFixed(1) + "×";
   $("hudKeys").innerHTML =
     "<small>" +
-    types[cfg.kind] +
+    vehicleName() +
     " " +
-    packs[cfg.pack] +
+    w.spec.cells +
     "S　 •　 Pitch " +
     Math.round(s.pitch * 57.296) +
     "°　 Roll " +
@@ -705,7 +797,7 @@ function draw(dt, input) {
     Z = cfg.zoom[cfg.cam];
   let pos = new V(
       s.x,
-      s.height + (b ? 0.009 * Math.sin(5 * elapsed + s.x) : 0),
+      s.height + (b ? 0.009 * unit * Math.sin(5 * elapsed + s.x) : 0),
       s.z,
     ),
     fw = new V(-sn, 0, -cs),
@@ -714,7 +806,7 @@ function draw(dt, input) {
   car.root.position.copy(pos);
   car.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
   let lift = b
-    ? 0
+    ? 0.027 * (1 - Math.cos(s.roll) * Math.cos(s.pitch))
     : Math.max(
         0,
         Math.abs(Math.sin(s.pitch - s.grade)) * 0.197 +
@@ -766,8 +858,8 @@ function draw(dt, input) {
     for (let k of [-1, 1]) {
       let p = pos
         .clone()
-        .addScaledVector(fw, b ? -0.4 : -0.2)
-        .addScaledVector(right, k * 0.14);
+        .addScaledVector(fw, b ? -0.42 * unit : -0.2)
+        .addScaledVector(right, k * (b ? w.spec.track * 0.34 : 0.14));
       particles.push({
         p,
         v: right

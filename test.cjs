@@ -108,6 +108,23 @@ const { _electron } = require("playwright-core"),
         await click("exit");
       }
     }
+
+    for (let i of [1, 2, 3, 4, 5, 6, 0]) {
+      await p.selectOption("#hull", String(i));
+      assert.equal(await p.isChecked("#assist"), [3, 4, 5].includes(i));
+      assert.equal(await p.locator("#pack0").count(), i === 6 ? 1 : 0);
+      await p.waitForTimeout(120);
+    }
+    await click("assist");
+    await click("go");
+    await p.keyboard.press("t");
+    await p.waitForFunction(() =>
+      document.getElementById("hint").textContent.includes("Self-righting"),
+    );
+    await p.waitForFunction(() => document.getElementById("hint").hidden);
+    await click("pause");
+    await click("exit");
+    assert(await p.isChecked("#assist"));
     assert.equal(errors.length, 0);
     console.log("passed");
   } finally {
@@ -117,4 +134,3 @@ const { _electron } = require("playwright-core"),
   console.error(e);
   process.exitCode = 1;
 });
-

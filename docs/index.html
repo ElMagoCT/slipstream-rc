@@ -447,7 +447,13 @@
         min-width: 120px;
       }
     }
-  </style>
+  .fleet{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.fleet select{max-width:none;padding:10px;background:#101d29ef}
+.assist{display:flex;align-items:center;gap:8px;margin:0;background:#101d29e8;border-radius:6px;padding:10px 14px;cursor:pointer}
+.assist input{height:17px;width:17px;margin:0}
+#home:has(.fleet) h1{font-size:min(9vh,5.8vw)}
+@media(max-height:730px){#home:has(.fleet){gap:7px;max-height:76vh;overflow:auto}.fleet{margin-top:7px}}
+</style>
   <body>
     <div id="hud" hidden>
       <header>

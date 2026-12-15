@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-export function model(boat, color, k) {
+export function model(boat, color, k, hull = {}) {
   const root = new T.Group(),
     wheels = [],
     body = new T.Group();
@@ -62,7 +62,7 @@ export function model(boat, color, k) {
     g.setIndex(idx);
     g = g.toNonIndexed();
     g.computeVertexNormals();
-    part(g, m, 0, 0, 0);
+    return part(g, m, 0, 0, 0);
   }
   if (!boat) {
     box(dark, 0, 0.087, 0, 0.22, 0.055, 0.51, 0.014);
@@ -216,6 +216,102 @@ export function model(boat, color, k) {
     } else
       box(dark, 0, 0.224, 0.264, 0.316, 0.013, 0.073, 0.004).rotation.x = -0.19;
     rod(dark, [0.088, 0.164, 0.16], [0.099, 0.337, 0.197], 0.0018);
+  } else if (hull.shape === "cat") {
+    let big = hull.id === "bj42",
+      classic = hull.id === "bj24";
+    // Separate planing surfaces, with an open tunnel between the sponsons.
+    for (let d of [-1, 1]) {
+      let offset = d * 0.112;
+      shell(
+        [
+          [-0.49, 0.002, 0.056, 0.062, 0.002],
+          [-0.394, 0.015, 0.006, 0.079, 0.025],
+          [-0.24, 0.025, -0.029, 0.082, 0.037],
+          [-0.04, 0.031, -0.046, 0.079, 0.04],
+          [0.15, 0.03, -0.049, 0.064, 0.039],
+          [0.43, 0.03, -0.046, 0.05, 0.036],
+        ],
+        paint,
+      ).position.x = offset;
+      shell(
+        [
+          [-0.485, 0.003, 0.058, 0.064, 0.002],
+          [-0.39, 0.025, 0.077, 0.09, 0.015],
+          [-0.235, 0.037, 0.08, 0.097, 0.025],
+          [-0.04, 0.04, 0.077, 0.093, 0.024],
+          [0.15, 0.039, 0.063, 0.078, 0.025],
+          [0.43, 0.036, 0.049, 0.056, 0.024],
+        ],
+        classic ? white : dark,
+      ).position.x = offset;
+      rod(paint, [offset, 0.094, -0.388], [offset, 0.101, -0.23], 0.006);
+      rod(paint, [offset, 0.101, -0.23], [offset, 0.097, -0.04], 0.006);
+      rod(paint, [offset, 0.097, -0.04], [offset, 0.06, 0.426], 0.006);
+      for (let n = 0; n < 4; n++)
+        box(
+          white,
+          offset + d * 0.024,
+          0.082 - n * 0.002,
+          0.03 + n * 0.031,
+          0.018,
+          0.004,
+          0.013,
+        ).rotation.y = d * 0.38;
+      box(steel, offset, 0.002, 0.449, 0.046, 0.005, 0.044);
+      rod(steel, [d * 0.084, 0.061, 0.16], [d * 0.074, 0.055, 0.38], 0.003);
+    }
+    shell(
+      [
+        [-0.316, 0.071, 0.048, 0.06, 0.072],
+        [-0.12, 0.112, 0.03, 0.094, 0.106],
+        [0.14, 0.11, 0.024, 0.08, 0.104],
+        [0.43, 0.107, 0.018, 0.054, 0.108],
+      ],
+      paint,
+    );
+    shell(
+      [
+        [-0.267, 0.016, 0.068, 0.076, 0.008],
+        [-0.09, 0.067, 0.083, 0.122, 0.048],
+        [0.12, 0.076, 0.075, 0.119, 0.052],
+        [0.38, 0.064, 0.056, 0.064, 0.05],
+      ],
+      classic ? dark : white,
+    );
+    shell(
+      [
+        [-0.155, 0.032, 0.103, 0.106, 0.02],
+        [0.01, 0.056, 0.114, big ? 0.176 : 0.158, 0.041],
+        [0.103, 0.053, 0.113, 0.147, 0.04],
+        [0.253, 0.042, 0.088, 0.095, 0.034],
+      ],
+      glass,
+    );
+    for (let d of [-1, 1]) {
+      rod(
+        paint,
+        [d * 0.041, big ? 0.176 : 0.158, 0.011],
+        [d * 0.04, 0.148, 0.102],
+        0.004,
+      );
+      for (let i = 0; i < 4; i++)
+        box(
+          dark,
+          d * 0.031,
+          0.091 - 0.004 * i,
+          0.265 + i * 0.018,
+          0.04,
+          0.006,
+          0.008,
+        );
+    }
+    box(dark, 0, 0.018, 0.441, 0.071, 0.041, 0.019, 0.006);
+    rod(steel, [0, 0.01, 0.43], [0, -0.028, 0.52], 0.007);
+    box(steel, 0.048, -0.01, 0.5, 0.005, 0.135, 0.038);
+    box(steel, 0.048, 0.03, 0.465, 0.012, 0.014, 0.074);
+    for (let d of [-1, 1])
+      box(steel, d * 0.014, -0.028, 0.521, 0.032, 0.013, 0.004).rotation.x =
+        d * 0.68;
   } else {
     shell(
       [
@@ -262,9 +358,19 @@ export function model(boat, color, k) {
           0.01,
         );
     }
-    box(paint, 0, 0.12, 0.36, 0.014, 0.11, 0.088, 0.006).rotation.x = 0.42;
+    if (hull.shape === "sport") {
+      for (let d of [-1, 1]) {
+        rod(light, [d * 0.123, 0.083, -0.21], [d * 0.152, 0.076, 0.066], 0.004);
+        rod(light, [d * 0.152, 0.076, 0.066], [d * 0.15, 0.057, 0.414], 0.004);
+      }
+      box(dark, 0, 0.144, 0.22, 0.078, 0.046, 0.14, 0.016);
+      box(light, 0, 0.11, -0.227, 0.054, 0.009, 0.012);
+    } else
+      box(paint, 0, 0.12, 0.36, 0.014, 0.11, 0.088, 0.006).rotation.x = 0.42;
   }
   batch(body);
+  if (boat && hull.length)
+    body.scale.x = (hull.beam / hull.length) * (0.92 / 0.304);
   if (k === 1) {
     body.scale.set(0.82, 0.74, 1);
     body.position.y = 0.021;

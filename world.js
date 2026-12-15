@@ -73,8 +73,8 @@ export function build(boat, layout, color, spec) {
   sun.shadow.normalBias = 0.001;
   sun.shadow.bias = -0.00012;
   scene.add(sun, sun.target, new T.HemisphereLight(0xddeaff, 0xc69264, 0.66));
-  let car = model(boat, color, spec.k),
-    ghost = model(boat, 0x57ffff, spec.k);
+  let car = model(boat, color, spec.k, spec),
+    ghost = model(boat, 0x57ffff, spec.k, spec);
   car.root.scale.setScalar(spec.scale);
   ghost.root.scale.setScalar(spec.scale);
   scene.add(car.root, ghost.root);

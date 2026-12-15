@@ -1590,7 +1590,7 @@ function draw(dt, input) {
     // Use the same steering limit as the tire model, with Ackermann geometry.
     let angle = s.steer * tune().lock * 0.005 * (w.spec.crawl ? 1.5 : 1);
     if (s.v > 1.8)
-      angle /= 1 + 0.008 * s.v * s.v * clamp((s.v - 1.8) / 2.3, 0, 1);
+      angle /= 1 + 0.004 * s.v * s.v * clamp((s.v - 1.8) / 2.3, 0, 1);
     pivot.rotation.y =
       f < 0
         ? -Math.atan2(

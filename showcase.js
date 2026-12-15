@@ -60,7 +60,8 @@ export function showroom(spec, index, color, skyFor, grass, gravel) {
   // Measure the actual meshes including tread blocks and scaled wheel widths.
   const bounds = new T.Box3();
   for (const { pivot, wheel } of car.wheels) {
-    pivot.position.y = 0; pivot.updateWorldMatrix(true,true);
+    pivot.position.y = 0;
+    pivot.updateWorldMatrix(true, true);
     pivot.position.y = -bounds.setFromObject(wheel, true).min.y / spec.scale;
   }
   car.root.position.y = -bounds.setFromObject(car.root, true).min.y;
@@ -116,7 +117,11 @@ export function showroom(spec, index, color, skyFor, grass, gravel) {
     car.paint.color.copy(tint);
     const a =
       angle + 2.24 + 0.12 * Math.sin(index) + 0.045 * Math.sin(elapsed * 0.36);
-    const dist = Math.max(size.y * 2.9, radius * 2.6, (radius * 4.35) / aspect);
+    const dist = Math.max(
+      size.y * 3.55,
+      radius * 3.42,
+      (radius * (aspect < 1.12 ? 4.6 : 6.45)) / aspect,
+    );
     camera.position.set(
       Math.sin(a) * dist,
       size.y * 0.56 + dist * 0.31,

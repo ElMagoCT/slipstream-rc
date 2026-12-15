@@ -7,7 +7,7 @@ const { chromium } = require("playwright-core"),
   const browser = await chromium.launch({
     channel: "chrome",
     headless: true,
-    args: ["--enable-unsafe-swiftshader"],
+    args: ["--mute-audio", "--enable-unsafe-swiftshader"],
   });
   try {
     const page = await browser.newPage({

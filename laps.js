@@ -1,3 +1,4 @@
+import { makeCurbs } from "./curbs";
 import { addProps } from "./meeting";
 import { ground } from "./terrain";
 import { sites, siteObjects, elevation } from "./sites";
@@ -25,6 +26,7 @@ function test(layout, k, real, track = 0) {
       jumps: [],
       spec: boat ? spec(k, 1, 1) : vehicle(spec(k, 1, 1), real),
     };
+  w.curbs = makeCurbs(w);
   if (w.meeting) addProps(w.objects);
   if (indoor) w.stones = stoneField(true, 4, indoorFloor);
   if (!boat) {
@@ -86,7 +88,7 @@ function test(layout, k, real, track = 0) {
                   ? 2.8
                   : layout === 5 && track === 2
                     ? 4
-                    : layout === 6
+                    : layout === 6 || (layout === 5 && track === 3)
                       ? 3.4
                       : layout >= 7
                         ? 5

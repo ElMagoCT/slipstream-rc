@@ -718,6 +718,46 @@ export function buildScenery(scene, layout, course, gravel, grass) {
   function orangeColor() {
     return 0xff6923;
   }
+  if (deck || campus) {
+    // Recessed storm grates, slotted covers and faded paint by the curb.
+    const locations = deck ? [-32, -16, 0, 16, 32] : [-57, -36, -18];
+    for (let x of locations)
+      for (let side of deck ? [-1, 1] : [1]) {
+        const z = side * (deck ? 22.02 : 49.15),
+          H = y(x, z);
+        box(0x50545b, x, H + 0.005, z, 0.81, 0.014, 0.34);
+        for (let i = -6; i <= 6; i++)
+          box(0x1b2328, x + i * 0.055, H + 0.014, z, 0.027, 0.008, 0.263);
+      }
+    if (deck)
+      for (let side of [-1, 1])
+        for (let x of [-26, -5, 17]) {
+          const z = side * 15.6;
+          for (let i = -6; i <= 6; i++)
+            box(
+              0xe5dac0,
+              x + i * 0.12,
+              y(x + i * 0.12, z) + 0.012,
+              z,
+              0.125,
+              0.009,
+              0.097,
+            );
+          for (let d of [-1, 1])
+            for (let i = 0; i < 8; i++) {
+              const a = x + side * (0.77 - i * 0.058);
+              box(
+                0xe5dac0,
+                a,
+                y(a, z) + 0.015,
+                z + d * i * 0.043,
+                0.09,
+                0.01,
+                0.072,
+              );
+            }
+        }
+  }
   if (course.meeting) {
     dressMeeting({ y, box, cyl, line, mesh, gates, width, rand });
     batch(g);

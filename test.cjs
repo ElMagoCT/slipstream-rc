@@ -5,6 +5,7 @@ const { _electron } = require("playwright-core"),
     executablePath: process.env.BINARY || require("electron"),
     args: [
       ...(process.env.BINARY ? [] : ["docs"]),
+      "--mute-audio",
       "--test-only",
       "--user-data-dir=" + require("path").resolve("testdata" + Date.now()),
       "--disable-backgrounding-occluded-windows",
@@ -122,7 +123,9 @@ const { _electron } = require("playwright-core"),
 
       if (i === 5) {
         await p.waitForFunction(() =>
-          document.getElementById("cam").textContent.includes("First person · Stand"),
+          document
+            .getElementById("cam")
+            .textContent.includes("First person · Stand"),
         );
         const start = await p.innerText("#cam");
         await p.keyboard.down("Shift");

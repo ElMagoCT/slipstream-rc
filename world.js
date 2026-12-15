@@ -1,3 +1,4 @@
+import { makeCurbs, drawCurbs } from "./curbs";
 import { riverScene } from "./river";
 import { showroom } from "./showcase";
 import { makeDriver, dock } from "./driver";
@@ -417,7 +418,7 @@ export function build(boat, layout, color, spec, track = 0) {
     });
     materials.forEach((m) => m.dispose());
   }
-  return {
+  const world = {
     spec,
     avatar,
     pier,
@@ -449,4 +450,7 @@ export function build(boat, layout, color, spec, track = 0) {
     preview,
     dispose,
   };
+  world.curbs = makeCurbs(world);
+  drawCurbs(world, scene);
+  return world;
 }

@@ -21,10 +21,14 @@ export function axles(
   let lf = wb * (1 - front),
     lr = wb * front;
   let forward = Math.max(1.45, speed);
-  // Use the current normal loads for the available grip. Drive torque is
-  // split equally in 4WD and all goes to the rear in 2WD.
-  let load = Math.min(0.86, Math.max(0.13, front + 0.66 * (frontLoad - front)));
-  let frontShare = braking ? Math.min(0.8, load + 0.055) : rwd ? 0 : 0.5;
+  // At the traction limit a lightly loaded axle cannot deliver half
+  // the tractive force. Apportion realized 4WD force by available load.
+  // RWD still drives only the rear axle.
+  let load = Math.min(
+    0.86,
+    Math.max(0.13, front + (braking ? 0.66 : 0.36) * (frontLoad - front)),
+  );
+  let frontShare = braking ? Math.min(0.8, load + 0.055) : rwd ? 0 : load;
   function budget(normal, portion) {
     let radial = limit * normal;
     let usage = Math.min(1, Math.abs(force * portion) / radial);
@@ -33,7 +37,7 @@ export function axles(
   let frontGrip = budget(load, frontShare) * (1 - 0.95 * wheelie),
     rearGrip = budget(1 - load, 1 - frontShare) * (slide ? 0.18 : 1);
   let yaw = -s.rate;
-  let steer = angle / (1 + 0.008 * speed * speed);
+  let steer = angle / (1 + 0.004 * speed * speed);
   let fSlip = steer - Math.atan2(s.side + lf * yaw, forward),
     rSlip = -Math.atan2(s.side - lr * yaw, forward);
   let fy = frontGrip * Math.tanh(5.6 * fSlip),

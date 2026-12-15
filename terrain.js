@@ -77,6 +77,9 @@ export function rampHeight(w, x, z) {
   return floor;
 }
 export function ground(w, x, z, timed) {
+  return base(w, x, z, timed) + (w.curbs?.sample(x, z) || 0);
+}
+function base(w, x, z, timed) {
   let m = w.extent || 1;
   if (w.river) return Math.max(0, land(x, z, w.river(x, z)));
   if (w.meeting) return ridingHeight(x, z, elevation(5, x, z));

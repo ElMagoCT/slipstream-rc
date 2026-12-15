@@ -106,6 +106,7 @@ function contacts(s, w, timed) {
     if (
       w.boat ||
       (!w.indoor &&
+        !w.curbs?.near(x, z) &&
         (Math.abs(x) > 23 * (w.extent || 1) ||
           Math.abs(z) > 4 * (w.extent || 1)))
     )
@@ -426,8 +427,16 @@ export function step(s, w, boat, tune, input, h, timed) {
     clamp(demand * 1.3 + (rock ? s.scrub * 0.62 : 0), 0, 1),
     1 - Math.exp(-h * (demand > 0 ? 11 : 6)),
   );
+  // Resolve drive and turn together. At full motor demand the tires can
+  // trade forward force for cornering force instead of locking out steering.
+  const turnDemand =
+    !boat && !braking && !rwd && s.v > 0
+      ? Math.tanh(Math.abs(s.steer) * tune.lock * 0.022) *
+        clamp((s.v - 1.8) / 2.3, 0, 1)
+      : 0;
+  const longitudinal = capacity * Math.sqrt(1 - (turnDemand * 0.86) ** 2);
   let force =
-    clamp(thrust, -capacity, capacity) *
+    clamp(thrust, -longitudinal, longitudinal) *
     (rock ? 1 - (loose ? 0.28 : 0.18) * s.slip : 1);
   if (!boat && speed > top)
     drag = Math.sign(s.v) * Math.min(20, Math.abs(drag));

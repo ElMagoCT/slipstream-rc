@@ -5,7 +5,7 @@
   "scripts": {
     "build": "esbuild main.js --bundle --minify --outfile=docs/bundle.js",
     "start": "npm run build && electron docs",
-    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && node test.cjs",
+    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs && node test.cjs",
     "package": "npm run build && node package.cjs"
   },
   "dependencies": {
@@ -15,3 +15,4 @@
     "playwright-core": "1.66.0"
   }
 }
+

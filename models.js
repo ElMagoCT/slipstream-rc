@@ -368,6 +368,66 @@ export function model(boat, color, k, hull = {}) {
     } else
       box(paint, 0, 0.12, 0.36, 0.014, 0.11, 0.088, 0.006).rotation.x = 0.42;
   }
+  if (hull.real && !boat) {
+    if (k === 0) {
+      // Truggy wheelie bar, raised wing, front skid, cage and center spine
+      for (let d of [-1, 1]) {
+        rod(dark, [d * 0.075, 0.075, 0.22], [d * 0.02, 0.105, 0.347], 0.012);
+        rod(
+          steel,
+          [d * 0.089, 0.228, -0.032],
+          [d * 0.087, 0.185, -0.25],
+          0.008,
+        );
+        box(dark, d * 0.123, 0.151, 0.038, 0.016, 0.075, 0.096, 0.007);
+        box(
+          paint,
+          d * 0.144,
+          0.244,
+          0.294,
+          0.012,
+          0.067,
+          0.115,
+          0.007,
+        ).rotation.x = -0.22;
+        box(white, d * 0.047, 0.258, 0.022, 0.019, 0.006, 0.116);
+        box(steel, d * 0.109, 0.105, -0.293, 0.025, 0.019, 0.056);
+      }
+      part(
+        new T.CylinderGeometry(0.023, 0.023, 0.047, 24),
+        rubber,
+        0,
+        0.103,
+        0.345,
+      ).rotation.z = Math.PI / 2;
+      box(dark, 0, 0.248, 0.294, 0.292, 0.014, 0.115, 0.006).rotation.x = -0.22;
+      box(dark, 0, 0.09, -0.32, 0.224, 0.043, 0.036, 0.014);
+    } else if (k === 1) {
+      for (let d of [-1, 1])
+        rod(white, [d * 0.066, 0.161, -0.2], [d * 0.048, 0.212, -0.07], 0.008);
+      box(white, 0, 0.245, 0.262, 0.329, 0.013, 0.092).rotation.x = -0.22;
+    } else {
+      for (let d of [-1, 1]) {
+        rod(dark, [d * 0.115, 0.205, -0.12], [d * 0.11, 0.319, 0.018], 0.012);
+        rod(dark, [d * 0.11, 0.319, 0.018], [d * 0.11, 0.315, 0.19], 0.012);
+        rod(dark, [d * 0.11, 0.315, 0.19], [d * 0.11, 0.178, 0.26], 0.012);
+      }
+      for (let i = -2; i <= 2; i++)
+        part(
+          new T.CylinderGeometry(0.022, 0.022, 0.023, 16),
+          light,
+          i * 0.047,
+          0.319,
+          -0.056,
+        ).rotation.x = Math.PI / 2;
+    }
+    for (let { pivot, wheel } of wheels) {
+      pivot.position.x =
+        (Math.sign(pivot.position.x) * hull.track) / (2 * hull.scale);
+      const f = hull.radius / (0.079 * hull.scale);
+      wheel.scale.set((hull.width - hull.track) / (0.086 * hull.scale), f, f);
+    }
+  }
   batch(body);
   if (boat && hull.length)
     body.scale.x = (hull.beam / hull.length) * (0.92 / 0.304);
@@ -377,7 +437,8 @@ export function model(boat, color, k, hull = {}) {
   }
   if (k === 2) {
     body.position.y = 0.033;
-    for (let { wheel } of wheels) wheel.scale.set(0.95, 1.14, 1.14);
+    if (!hull.real)
+      for (let { wheel } of wheels) wheel.scale.set(0.95, 1.14, 1.14);
   }
   body.userData.y = body.position.y;
   return { root, body, wheels, paint };

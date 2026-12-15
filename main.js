@@ -1,3 +1,5 @@
+import { cars, vehicle, transmission } from "./vehicles";
+import { indoorFloor } from "./courses";
 import { fleet, marine } from "./fleet";
 import { spec, types, sizes, packs } from "./terrain";
 import { recover } from "./sim";
@@ -20,6 +22,9 @@ let stock = () => ({
 let cfg = {
   boat: 0,
   layout: 0,
+  real: [false, false, false],
+  immediate: false,
+  fixedStand: false,
   timed: 0,
   kind: 0,
   hull: 0,
@@ -37,20 +42,31 @@ let cfg = {
   ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
 };
 cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
-const boatInfo = () => fleet[cfg.hull],
+const carPreset = () => !cfg.boat && cfg.real[cfg.kind],
+  boatInfo = () => fleet[cfg.hull],
   preset = () => cfg.boat && boatInfo().length,
-  vehicleName = () => (cfg.boat ? boatInfo().name : types[cfg.kind]),
+  vehicleName = () =>
+    cfg.boat
+      ? boatInfo().name
+      : carPreset()
+        ? cars[cfg.kind].name
+        : types[cfg.kind],
   variant = () =>
-    preset() ? boatInfo().id : [cfg.kind, cfg.size, cfg.pack].join("-"),
+    carPreset()
+      ? cars[cfg.kind].name
+      : preset()
+        ? boatInfo().id
+        : [cfg.kind, cfg.size, cfg.pack].join("-"),
   profile = () => {
     let p = spec(cfg.kind, cfg.size, cfg.pack);
-    return cfg.boat ? marine(p, cfg.hull) : p;
+    return cfg.boat ? marine(p, cfg.hull) : vehicle(p, carPreset());
   };
 let practice = false,
   drillTime = 0,
   cleared = false,
   inputs = [0, 0];
 function coach() {
+  if (w.indoor) return;
   const b = cfg.boat,
     k = cfg.kind;
   let clean = !s.crash && !s.beach;
@@ -62,7 +78,7 @@ function coach() {
         : k === 1
           ? s.v >= 7.23 && Math.abs(s.side) < 0.6
           : k === 2
-            ? s.x > 18 && Math.abs(s.z) < 3
+            ? s.x > 18 * w.extent && Math.abs(s.z) < 3 * w.extent
             : s.hang > 0.125;
   if (achieved && clean) practice = true;
   if (
@@ -85,9 +101,11 @@ const save = () => localStorage.setItem("slipSettings", JSON.stringify(cfg)),
     (cfg.setups[variant()] ??= {
       ...stock(),
       auto: !!(cfg.boat && boatInfo().auto),
-      color: preset()
-        ? boatInfo().color
-        : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
+      color: carPreset()
+        ? cars[cfg.kind].color
+        : preset()
+          ? boatInfo().color
+          : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
     }),
   bestKey = () => "pb5-" + variant() + "-" + cfg.layout;
 let orbit = 0,
@@ -122,9 +140,15 @@ let w,
   filter,
   noiseGain,
   toastId;
-let names = ["Alpine Park", "Amber Cove", "Alpine Park", "Amber Cove"],
+let names = [
+    "Alpine Park",
+    "Amber Cove",
+    "Red Quarry",
+    "North Reach",
+    "Crawl Hall 02",
+  ],
   cams = ["Chase", "Driver stand", "Onboard", "Overhead"],
-  course = () => names[2 * cfg.boat + cfg.layout];
+  course = () => names[cfg.layout];
 let fmt = (t) =>
   t == null
     ? "—"
@@ -132,6 +156,8 @@ let fmt = (t) =>
       ":" +
       (t % 60).toFixed(3).padStart(6, "0");
 function rival() {
+  if (cfg.layout >= 2)
+    return cfg.rival === 1 && best?.trace.length ? best : null;
   return cfg.rival === 0
     ? null
     : cfg.rival === 1 && best?.trace.length
@@ -148,12 +174,13 @@ function restart(go = true) {
   practice = false;
   cleared = false;
   s = reset(w);
-  stand.set(0, 2.1, 15);
-  if (!cfg.timed && cfg.kind === 2) {
-    s.x = -22;
+  stand.set(0, 2.1, 15 * w.extent);
+  if (w.indoor) stand.set(0, 2.2, 6.45);
+  if (!w.indoor && !cfg.timed && cfg.kind === 2) {
+    s.x = -22 * w.extent;
     s.z = 0;
     s.yaw = -Math.PI / 2;
-    stand.set(-17, 1.8, 4);
+    stand.set(-17 * w.extent, 1.8, 4);
   }
   particles = [];
   w.dust.count = 0;
@@ -291,6 +318,11 @@ function show(page = "Drive") {
     home = page === "Drive",
     panel = "",
     tabs = [active ? "Paused" : "Drive", "Garage", "Radio", "Settings"];
+  if (!b) {
+    t.balance ??= Math.round(profile().front * 1000) / 10;
+    t.ballast ??= 0;
+    t.damping ??= 100;
+  }
   if (home)
     panel =
       "<div id=home><div>" +
@@ -307,12 +339,14 @@ function show(page = "Drive") {
               (profile().estimated ? "≈" : "") +
               Math.round(profile().beam) +
               " mm"
-          : [
-              "4WD • Trophy truck",
-              "4WD • Low buggy",
-              "4WD • Rock crawler",
-              "Marine • Deep V",
-            ][cfg.kind] +
+          : carPreset()
+            ? profile().brand + "　 /　 " + profile().label
+            : [
+                "4WD • Trophy truck",
+                "4WD • Low buggy",
+                "4WD • Rock crawler",
+                "Marine • Deep V",
+              ][cfg.kind] +
               "　 /　 " +
               (b ? [47, 75, 99][cfg.size] + " cm" : sizes[cfg.size]) +
               "　 /　 " +
@@ -325,8 +359,17 @@ function show(page = "Drive") {
       profile().cells +
       "S</em></h1>" +
       options("kind", ["Truck", "Buggy", "Crawler", "Boat"]) +
-      (b ? hullMenu() : "") +
-      (preset()
+      (b
+        ? hullMenu()
+        : '<div class="buildrow">' +
+          btn("custom", types[cfg.kind] + " · Custom", !carPreset()) +
+          btn(
+            "reference",
+            ["Brophy · MT14R", "Losi · Mini-B", "Axial · SCX24"][cfg.kind],
+            carPreset(),
+          ) +
+          "</div>") +
+      (preset() || carPreset()
         ? ""
         : "<div class=buildrow>" +
           options("size", b ? ["47 cm", "75 cm", "99 cm"] : sizes) +
@@ -335,23 +378,25 @@ function show(page = "Drive") {
             packs.map((n) => n + "S"),
           ) +
           "</div>") +
-      "</div><div><div class=row>" +
-      [0, 1]
-        .map((i) =>
-          btn(
-            "layout" + i,
-            "<small>" +
-              (i ? "Sunrise" : "Daylight") +
-              " • " +
-              (b ? "Lake" : "Trails") +
-              "</small>" +
-              names[b * 2 + i],
-            cfg.layout === i,
-            "tile",
-          ),
+      '</div><label class="venue"><small>Course</small><select id="venue" aria-label="Course">' +
+      names
+        .slice(0, b ? 4 : 5)
+        .map(
+          (n, i) =>
+            '<option value="' +
+            i +
+            '" ' +
+            (cfg.layout === i ? "selected" : "") +
+            ">" +
+            n +
+            "　 ·　" +
+            (i === 4
+              ? "Indoor precision"
+              : (b ? "Lake" : "Land") + "　" + [24, 28, 36, 40][i] + " gates") +
+            "</option>",
         )
         .join("") +
-      "</div></div>" +
+      "</select></label>" +
       options("timed", ["Free drive", "Time trial"]) +
       "<div class=row>" +
       btn("go", (b ? "Launch" : "Drive") + "　 →", false, "cta") +
@@ -388,11 +433,16 @@ function show(page = "Drive") {
         slider(t, "lock", b ? "Rudder travel" : "Steering lock", 30, 125) +
         slider(t, "grip", b ? "Hull tracking" : "Tire grip", 45, 150) +
         slider(t, "brake", "Braking force", 30, 125) +
+        (b
+          ? ""
+          : slider(t, "balance", "Front weight", 33, 62) +
+            slider(t, "ballast", "Added weight", 0, 40) +
+            slider(t, "damping", "Shock damping", 50, 155)) +
         btn("stock", "Reset setup");
     if (page === "Radio") panel = "<h2>Radio setup</h2><div id=radio></div>";
     if (page === "Settings")
       panel =
-        "<h2>Settings</h2><p>Default camera</p>" +
+        '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed driver stand zoom<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
         options("cam", cams) +
         slider(cfg, "fov", "Field of view", 40, 95, "°") +
         slider(cfg, "tracking", "Chase response", 20, 100) +
@@ -413,14 +463,20 @@ function show(page = "Drive") {
         fmt(best?.t) +
         "</p>" +
         (s.finish
-          ? "<p>Pace driver　 " +
-            fmt(pace[cfg.boat * 2 + cfg.layout].t) +
-            "　 " +
-            (s.t < pace[cfg.boat * 2 + cfg.layout].t
-              ? "Beaten by "
-              : "Behind by ") +
-            Math.abs(s.t - pace[cfg.boat * 2 + cfg.layout].t).toFixed(3) +
-            " s</p>"
+          ? cfg.layout >= 2
+            ? "<p>" +
+              (w.indoor
+                ? "Gate penalties　 +" + s.penalty + " s"
+                : "Course complete") +
+              "</p>"
+            : "<p>Pace driver　 " +
+              fmt(pace[cfg.boat * 2 + cfg.layout].t) +
+              "　 " +
+              (s.t < pace[cfg.boat * 2 + cfg.layout].t
+                ? "Beaten by "
+                : "Behind by ") +
+              Math.abs(s.t - pace[cfg.boat * 2 + cfg.layout].t).toFixed(3) +
+              " s</p>"
           : btn("resume", "Resume　 →", false, "cta")) +
         "<p></p><div class=row>" +
         btn("go", s.finish ? "Run again" : "Restart") +
@@ -446,9 +502,11 @@ function show(page = "Drive") {
             : "")
         : b
           ? "Launch ramps　 /　 Open lake"
-          : cfg.kind === 2
-            ? "Crawl trail　 /　 42 m"
-            : "Jumps　 /　 Open park"
+          : w.indoor
+            ? "33 gates　 /　 +2 s per contact"
+            : cfg.kind === 2
+              ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
+              : "Jumps　 /　 Open park"
       : "Esc　 Back") +
     "</span><span>" +
     (home
@@ -465,6 +523,35 @@ function show(page = "Drive") {
     restart(false);
     show();
   });
+  if ($("venue"))
+    $("venue").onchange = (e) => {
+      cfg.layout = +e.target.value;
+      save();
+      load();
+      show();
+    };
+  for (let id of ["custom", "reference"])
+    set(id, () => {
+      cfg.real[cfg.kind] = id === "reference";
+      save();
+      load();
+      show();
+    });
+  if ($("esc")) {
+    $("esc").value = String(+cfg.immediate);
+    $("esc").onchange = (e) => {
+      cfg.immediate = e.target.value === "1";
+      s.gear = "N";
+      s.pull = false;
+      s.reverseWindow = 0;
+      save();
+    };
+    $("fixed").checked = cfg.fixedStand;
+    $("fixed").onchange = (e) => {
+      cfg.fixedStand = e.target.checked;
+      save();
+    };
+  }
   if ($("hull"))
     $("hull").onchange = (e) => {
       cfg.hull = +e.target.value;
@@ -485,6 +572,7 @@ function show(page = "Drive") {
         save();
         if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
           cfg.boat = +(cfg.kind === 3);
+          if (cfg.boat && cfg.layout === 4) cfg.layout = 0;
           if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
           save();
           if (k === "pack" || k === "size" || k === "timed") {
@@ -557,6 +645,15 @@ function rightVehicle() {
     snap = true;
   }
 }
+function lowRange() {
+  if (cfg.boat) return;
+  if (Math.abs(s.v) > 1.5) {
+    toast("Slow below 5 km/h to shift");
+    return;
+  }
+  s.low = !s.low;
+  toast(s.low ? "Crawl range" : "Drive range");
+}
 function moveStand() {
   stand.set(
     s.x + Math.cos(s.yaw) * 4,
@@ -581,6 +678,8 @@ onkeydown = (e) => {
     restart();
   if (!running && menu !== "Radio") return;
   keys.add(e.code);
+  if (running && !cfg.boat && ["KeyS", "ArrowDown"].includes(e.code))
+    transmission(s, -1, cfg.immediate, 0);
   if (running) {
     e.preventDefault();
     if (
@@ -598,6 +697,15 @@ onkeydown = (e) => {
       s.crash = "Capsized";
       s.rescue = 0;
     }
+    if (e.code === "KeyL") lowRange();
+    if (e.code === "KeyP" && !cfg.boat && !cfg.timed && !w.indoor) {
+      restart();
+      s.low = true;
+      s.x = -22 * w.extent;
+      s.z = 0;
+      s.yaw = -Math.PI / 2;
+      stand.set(-17 * w.extent, 1.8, 4);
+    }
     if (e.code === "KeyF") rightVehicle();
     if (e.code === "KeyV") moveStand();
     if (e.code === "Digit0") zoom(0);
@@ -609,7 +717,18 @@ onkeydown = (e) => {
     }
   }
 };
-onkeyup = (e) => keys.delete(e.code);
+onkeyup = (e) => {
+  keys.delete(e.code);
+  if (
+    running &&
+    !cfg.boat &&
+    ["KeyS", "ArrowDown"].includes(e.code) &&
+    !keys.has("KeyS") &&
+    !keys.has("ArrowDown") &&
+    !current()
+  )
+    transmission(s, 0, cfg.immediate, 0);
+};
 window.addEventListener("blur", () => {
   keys.clear();
   pause();
@@ -636,6 +755,7 @@ window.addEventListener("gamepaddisconnected", () => {
 });
 function finish() {
   running = false;
+  s.t += s.penalty;
   record = !best || s.t < best.t;
   if (record) {
     best = { t: s.t, trace: s.t < 900 ? s.trace : [], splits: s.splits };
@@ -653,29 +773,30 @@ function hudUpdate() {
     dx = g.p.x - s.x,
     dz = g.p.z - s.z,
     angle = Math.atan2(dx, -dz) + s.yaw;
-  $("timer").textContent = fmt(s.t);
+  $("timer").textContent = fmt(s.t + s.penalty);
   $("speed").textContent = Math.round(Math.hypot(s.v, s.side) * 3.6);
   $("cam").textContent = cams[cfg.cam];
-  $("progress").innerHTML = cfg.timed
-    ? "<small>Gate　" +
-      s.next +
-      " / " +
-      w.gates.length +
-      "</small><strong>" +
-      Math.round(Math.hypot(dx, dz)) +
-      " m</strong>"
-    : "<small>Practice</small>" +
-      (cleared
-        ? "Complete ✓"
-        : practice
-          ? "Stop upright"
-          : [
-              "Hold a wheelie for 0.2 s",
-              "Reach 26 km/h in a straight line",
-              "Cross the rock trail",
-              "Jump a launch ramp",
-            ][cfg.kind]);
-  $("hint").hidden = !!(s.started && !cfg.timed);
+  $("progress").innerHTML =
+    cfg.timed || w.indoor
+      ? "<small>Gate　" +
+        s.next +
+        " / " +
+        w.gates.length +
+        "</small><strong>" +
+        Math.round(Math.hypot(dx, dz)) +
+        " m</strong>"
+      : "<small>Practice</small>" +
+        (cleared
+          ? "Complete ✓"
+          : practice
+            ? "Stop upright"
+            : [
+                "Hold a wheelie for 0.2 s",
+                "Reach 26 km/h in a straight line",
+                "Cross the rock trail",
+                "Jump a launch ramp",
+              ][cfg.kind]);
+  $("hint").hidden = !!(s.started && !cfg.timed && !w.indoor);
   $("hint").innerHTML = !s.started
     ? current()
       ? "Apply throttle to start"
@@ -690,7 +811,7 @@ function hudUpdate() {
           (s.splits[s.next - 2] - ref.splits[s.next - 2]).toFixed(2) +
           " s"
         : "");
-  if (!cfg.timed && cfg.kind === 0 && cfg.pack === 0 && !practice)
+  if (!w.indoor && !cfg.timed && cfg.kind === 0 && cfg.pack === 0 && !practice)
     $("progress").innerHTML =
       "<small>Practice</small>Reach 26 km/h in a straight line";
   let feedback = s.crash
@@ -706,6 +827,27 @@ function hudUpdate() {
         : s.stunt
           ? "Wheelie　 " + s.stunt.toFixed(2) + " s"
           : null;
+  if (s.low && !w.indoor && !cfg.timed)
+    $("progress").innerHTML =
+      "<small>Crawl</small>" +
+      (s.x > 18 * w.extent && Math.abs(s.z) < 3 * w.extent
+        ? "Trail complete"
+        : "Shift　Fine control");
+  if (w.indoor)
+    $("progress").innerHTML =
+      "<small>Gate " +
+      s.next +
+      " / " +
+      w.gates.length +
+      "</small>" +
+      (s.laps ? "Lap " + (s.laps + 1) + "　" : "") +
+      "+" +
+      s.penalty +
+      " s";
+  if (!cfg.boat && !feedback && s.gear === "Brake")
+    feedback = "Brake　 •　 Release and press again to reverse";
+  if (!cfg.boat && !feedback && s.slip > 0.28 && s.low)
+    feedback = "Wheelspin　 •　 Ease off the throttle";
   if (feedback) {
     $("hint").hidden = false;
     $("hint").textContent = feedback;
@@ -721,14 +863,21 @@ function hudUpdate() {
     Math.round(s.pitch * 57.296) +
     "°　 Roll " +
     Math.round(s.roll * 57.296) +
-    "°　 Peak " +
+    "°　 " +
+    (cfg.boat ? "" : "Slip " + Math.round(100 * s.slip) + "%　 ") +
+    "Peak " +
     Math.round(s.peak * 3.6) +
     ' km/h</small><div style="margin-top:7px">' +
     (current()?.mapping === "standard"
       ? "Y　Camera　 D-pad　Zoom　 B　Recover"
-      : "C　Camera　 Scroll　Zoom　 V　Stand　 F　Recover　 R　Reset") +
+      : cfg.boat
+        ? "C　Camera　 Scroll　Zoom　 V　Stand　 F　Recover　 R　Reset"
+        : "L　Gear　 Shift　Fine　 " +
+          (w.indoor || cfg.timed ? "" : "P　Trail　 ") +
+          "C　View　 F　Recover　 R　Reset") +
     "</div>";
   $("channels").textContent =
+    (cfg.boat ? "" : (s.low ? "LOW " : "") + (s.gear || "N") + "　") +
     "THR " +
     Math.round(inputs[1] * 100) +
     "%　 STR " +
@@ -738,21 +887,21 @@ function hudUpdate() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, 480, 320);
   let scale = Math.min(
-    3.55,
+    w.indoor ? 17 : 3.55 / w.extent,
     217 / (Math.abs(s.x) + 1),
     143 / (Math.abs(s.z) + 1),
   );
   c.translate(240, 160);
   c.scale(scale, scale);
-  if (!cfg.timed) {
+  if (!cfg.timed && !w.indoor) {
     if (cfg.boat) {
       c.beginPath();
-      c.ellipse(0, 0, 80, 73, 0, 0, 7);
+      c.ellipse(0, 0, 80 * w.extent, 73 * w.extent, 0, 0, 7);
       c.fillStyle = "#35768688";
       c.fill();
     } else {
       c.fillStyle = "#b18a56";
-      c.fillRect(-21, -3, 42, 6);
+      c.fillRect(-21 * w.extent, -3 * w.extent, 42 * w.extent, 6 * w.extent);
     }
     c.fillStyle = "#ffa73d";
     for (let j of w.jumps) c.fillRect(j.x - 1.7, j.z - 1.7, 3.4, 3.4);
@@ -760,13 +909,19 @@ function hudUpdate() {
   c.beginPath();
   for (let { p } of w.road) c.lineTo(p.x, p.z);
   c.closePath();
-  c.lineWidth = 2.7;
+  c.lineWidth = w.indoor ? 0.42 : 2.7 * w.extent;
   c.strokeStyle = "#667784";
   c.stroke();
   for (let a of w.gates) {
     c.beginPath();
-    c.arc(a.p.x, a.p.z, a === g && cfg.timed ? 1.65 : 0.51, 0, 7);
-    c.fillStyle = a === g && cfg.timed ? "#ff7228" : "#dee7ee";
+    c.arc(
+      a.p.x,
+      a.p.z,
+      (a === g && (cfg.timed || w.indoor) ? 6 : 2) / scale,
+      0,
+      7,
+    );
+    c.fillStyle = a === g && (cfg.timed || w.indoor) ? "#ff7228" : "#dee7ee";
     c.fill();
   }
   c.translate(s.x, s.z);
@@ -818,16 +973,17 @@ function draw(dt, input) {
   let wheelIndex = 0;
   for (let { pivot, wheel, f } of car.wheels) {
     pivot.position.y =
-      (cfg.kind === 2 ? 0.09 : 0.079) +
-      (s.air ? -0.016 : s.travel[wheelIndex++] / unit);
+      w.spec.radius / unit + (s.air ? -0.016 : s.travel[wheelIndex++] / unit);
     pivot.rotation.y = f < 0 ? -s.steer * 0.44 : 0;
-    wheel.rotation.x = s.spin;
+    wheel.rotation.x = s.spin - (w.spec.rwd && f < 0 ? s.extraSpin || 0 : 0);
   }
   sun.position.copy(pos).add(new V(6, 9, 4));
   sun.target.position.copy(pos);
-  target.visible = !!(running && cfg.timed);
+  target.visible = !!(running && (cfg.timed || w.indoor));
   target.position.copy(w.gates[s.next % w.gates.length].p);
-  target.position.y = 1 + 0.07 * Math.cos(elapsed * 4);
+  target.position.y =
+    (w.indoor ? indoorFloor(target.position.x, target.position.z) + 0.45 : 1) +
+    0.04 * Math.cos(elapsed * 4);
   target.quaternion.copy(camera.quaternion);
   let j = s.t * 20,
     i = Math.floor(j),
@@ -854,18 +1010,24 @@ function draw(dt, input) {
       "YXZ",
     );
   }
-  if (running && spd > 1 && !s.air && !s.crash) {
+  if (
+    running &&
+    (spd > 1 || s.slip > 0.35) &&
+    !s.air &&
+    !s.crash &&
+    (!w.indoor || s.z < -3.5)
+  ) {
     for (let k of [-1, 1]) {
       let p = pos
         .clone()
-        .addScaledVector(fw, b ? -0.42 * unit : -0.2)
-        .addScaledVector(right, k * (b ? w.spec.track * 0.34 : 0.14));
+        .addScaledVector(fw, b ? -0.42 * unit : -w.spec.wb * 0.5)
+        .addScaledVector(right, k * w.spec.track * (b ? 0.34 : 0.5));
       particles.push({
         p,
         v: right
           .clone()
           .multiplyScalar(k * (b ? 0.9 : 0.24) * Math.random())
-          .addScaledVector(fw, -Math.random() * spd * 0.23),
+          .addScaledVector(fw, -Math.random() * (spd + s.slip * 6) * 0.23),
         life: 0,
         size: 0.016 + 0.033 * Math.random(),
       });
@@ -917,6 +1079,7 @@ function draw(dt, input) {
       0.35,
       106,
     );
+    if (cfg.fixedStand) fov = clamp(cfg.fov / Z, 3, 105);
   } else if (cfg.cam === 2) {
     eye.addScaledVector(fw, 0.065 * unit);
     eye.y += (b ? 0.25 : 0.39) * unit + lift * unit;
@@ -924,7 +1087,7 @@ function draw(dt, input) {
     look.y = eye.y - 0.16;
     fov = clamp(cfg.fov / Z, 16, 115);
   } else {
-    eye.y += 18 / Z;
+    eye.y += w.indoor ? Math.min(4.4, 3.2 / Z) : 18 / Z;
     eye.z += 0.01;
   }
   let smooth =
@@ -958,7 +1121,7 @@ function draw(dt, input) {
       0.044,
     );
     osc.frequency.setTargetAtTime(
-      110 + spd * (b ? 36 : 55) + Math.abs(input[1]) * 80,
+      110 + (spd + s.slip * 4) * (b ? 36 : 55) + Math.abs(input[1]) * 80,
       t,
       0.04,
     );
@@ -971,6 +1134,26 @@ function loop(now) {
   last = now;
   elapsed += dt;
   let input = read();
+  if (
+    !cfg.boat &&
+    running &&
+    (keys.has("ShiftLeft") || keys.has("ShiftRight"))
+  ) {
+    if (
+      keys.has("KeyW") ||
+      keys.has("ArrowUp") ||
+      keys.has("KeyS") ||
+      keys.has("ArrowDown")
+    )
+      input[1] *= 0.55;
+    if (
+      keys.has("KeyA") ||
+      keys.has("KeyD") ||
+      keys.has("ArrowLeft") ||
+      keys.has("ArrowRight")
+    )
+      input[0] *= 0.65;
+  }
   inputs = input;
   if (menu === "Radio") meters(input);
   let pad = current();
@@ -987,6 +1170,7 @@ function loop(now) {
       snap = true;
     } else if (running && pressed(2)) restart();
     else if (running && pressed(1)) rightVehicle();
+    if (running && pressed(4)) lowRange();
     buttons = down;
   }
   if (running) {
@@ -1008,7 +1192,15 @@ function loop(now) {
     }
     acc += dt;
     while (acc >= 1 / 120) {
-      step(s, w, cfg.boat, tune(), input, 1 / 120, cfg.timed);
+      step(
+        s,
+        w,
+        cfg.boat,
+        { ...tune(), immediate: cfg.immediate },
+        input,
+        1 / 120,
+        cfg.timed,
+      );
       if (!cfg.timed) coach();
       acc -= 1 / 120;
       if (s.finish) {

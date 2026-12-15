@@ -1,3 +1,4 @@
+import { indoorFloor } from "./courses";
 export const sizes = ["1/16", "1/10", "1/8"],
   packs = [2, 3, 4, 6],
   types = ["Rift", "Vela", "Canyon", "Vector"];
@@ -73,8 +74,12 @@ export function rampHeight(w, x, z) {
   return floor;
 }
 export function ground(w, x, z, timed) {
-  let h = w.boat
-    ? Math.max(0, shore(x, z, w.layout) * 0.22)
-    : trail(x, z, w.layout);
+  let m = w.extent || 1;
+  let h = w.indoor
+    ? indoorFloor(x, z)
+    : w.boat
+      ? Math.max(0, shore(x / m, z / m, w.layout) * m * 0.22)
+      : trail(x / m, z / m, w.layout);
+  if (w.stones) h = w.stones.surface(x, z, h);
   return timed ? h : Math.max(h, rampHeight(w, x, z));
 }

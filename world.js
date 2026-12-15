@@ -1,3 +1,7 @@
+import { courseData } from "./route";
+import { hall, boulders } from "./hall";
+import { route, indoorFloor, stoneField } from "./courses";
+import { trail } from "./terrain";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as T from "three";
 import { model, batch } from "./models";
@@ -13,7 +17,12 @@ import { park } from "./park";
 let skies = [],
   envs = [];
 function skyFor(layout) {
-  let n = layout ? "lakeside_sunrise" : "alps_field";
+  let n = [
+    "alps_field",
+    "lakeside_sunrise",
+    "drackenstein_quarry",
+    "radkow_lake",
+  ][layout];
   if (!skies[layout]) {
     skies[layout] = tex(n + "8");
     envs[layout] = tex(n + "Env");
@@ -40,10 +49,12 @@ export function resize(res) {
   renderer.setSize(innerWidth, innerHeight);
 }
 export function build(boat, layout, color, spec) {
+  const indoor = layout === 4,
+    extent = [1, 1, 1.75, 2.4, 1][layout];
   let ramps = new T.Group(),
     jumps = [];
   let scene = new T.Scene(),
-    [sky, light] = skyFor(layout);
+    [sky, light] = skyFor(indoor ? 0 : layout);
   scene.environment = light;
   let globe = new T.Mesh(
     new T.SphereGeometry(450, 128, 64),
@@ -56,9 +67,9 @@ export function build(boat, layout, color, spec) {
   );
   globe.scale.x = -1;
   globe.renderOrder = -10;
-  scene.add(globe);
+  if (!indoor) scene.add(globe);
   scene.environmentIntensity = 0.78;
-  scene.fog = new T.FogExp2(boat ? 0x9aafba : 0xc0cddd, 0.0055);
+  scene.fog = new T.FogExp2(boat ? 0x9aafba : 0xc0cddd, 0.0055 / extent);
   let sun = new T.DirectionalLight(boat && layout ? 0xffcf92 : 0xfff3dd, 2.23);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -91,42 +102,20 @@ export function build(boat, layout, color, spec) {
     }
   });
   ghost.root.visible = false;
-  const coords = layout
-    ? [
-        [0, 10],
-        [14, 9],
-        [17, 2],
-        [10, -2],
-        [11, -9],
-        [-1, -9],
-        [-13, -11],
-        [-17, -4],
-        [-10, 2],
-        [-13, 8],
-      ]
-    : [
-        [0, 10],
-        [13, 9],
-        [17, 1],
-        [12, -8],
-        [1, -6],
-        [-10, -10],
-        [-17, -4],
-        [-14, 6],
-      ];
-  let curve = new T.CatmullRomCurve3(
-      coords.map(([x, z]) => new V(3 * x, 0, 3 * z)),
-      true,
-    ),
-    N = layout ? 28 : 24,
-    width = boat ? 5.2 : 3.5;
-  function at(t) {
-    let p = curve.getPointAt(t),
-      d = curve.getTangentAt(t);
-    return { p, d, r: new V(-d.z, 0, d.x), a: Math.atan2(-d.x, -d.z) };
-  }
-  let gates = Array.from({ length: N }, (_, i) => at(i / N)),
-    road = Array.from({ length: 360 }, (_, i) => at(i / 360));
+  const { curve, road, gates, width } = courseData(
+    boat,
+    layout,
+    extent,
+    indoor,
+  );
+  let stones = boat
+    ? null
+    : stoneField(
+        indoor,
+        layout,
+        indoor ? indoorFloor : (x, z) => trail(x / extent, z / extent, layout),
+      );
+  if (stones) boulders(scene, stones);
   let decor = new T.Group();
   scene.add(decor);
   function mesh(g, m, p = decor) {
@@ -140,7 +129,7 @@ export function build(boat, layout, color, spec) {
     black = material(0x202125),
     gold = new T.MeshBasicMaterial({ color: 0xffcc41 });
   let time = { value: 0 };
-  {
+  if (!indoor) {
     let water = {
       uniforms: {
         time,
@@ -169,103 +158,122 @@ export function build(boat, layout, color, spec) {
  #include <colorspace_fragment>
  }`,
     };
-    let surface = new Reflector(new T.PlaneGeometry(184, 184), {
-      shader: water,
-      textureWidth: 1024,
-      textureHeight: 640,
-      multisample: 0,
-    });
+    let surface = new Reflector(
+      new T.PlaneGeometry(184 * extent, 184 * extent),
+      {
+        shader: water,
+        textureWidth: 1024,
+        textureHeight: 640,
+        multisample: 0,
+      },
+    );
     surface.material.uniforms.time = time;
     surface.rotation.x = -Math.PI / 2;
-    surface.position.set(boat ? 0 : 160, boat ? 0 : -0.12, 0);
+    surface.position.set(boat ? 0 : 160 * extent, boat ? 0 : -0.12, 0);
     scene.add(surface);
   }
-  park(scene, boat, layout, ramps, jumps, gravel, grass);
-  if (!boat) {
-    let ground = mesh(
-      new T.PlaneGeometry(166, 206),
-      new T.MeshStandardMaterial({ map: grass, color: 0xb0a66b }),
-      scene,
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.009;
-    ground.receiveShadow = true;
-    let verts = [],
-      uv = [],
-      idx = [];
-    for (let i = 0; i <= 360; i++) {
-      let { p, r } = road[i % 360];
-      for (let s of [-1, 1]) {
-        let q = p
-          .clone()
-          .addScaledVector(r, s * (width + 0.22 + 0.045 * Math.sin(i * 2)));
-        verts.push(q.x, 0, q.z);
-        uv.push(s * 1.23, (i * curve.getLength()) / 720);
-      }
-      let k = i * 2;
-      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
-      if (i % 2 == 0)
+  if (indoor) hall(scene, road, gates, width, gravel);
+  else {
+    let environment = new T.Group();
+    scene.add(environment);
+    environment.scale.set(extent, 1, extent);
+    park(environment, boat, layout, ramps, jumps, gravel, grass);
+    for (let j of jumps) {
+      j.x *= extent;
+      j.z *= extent;
+      j.len *= extent;
+      j.width *= extent;
+    }
+    grass.repeat.set(36 * extent, 36 * extent);
+    if (!boat) {
+      let ground = mesh(
+        new T.PlaneGeometry(166 * extent, 206 * extent),
+        new T.MeshStandardMaterial({ map: grass, color: 0xb0a66b }),
+        scene,
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.009;
+      ground.receiveShadow = true;
+      let verts = [],
+        uv = [],
+        idx = [];
+      for (let i = 0; i <= 360; i++) {
+        let { p, r } = road[i % 360];
         for (let s of [-1, 1]) {
-          let l = road[(i + 2) % 360],
-            a = p.clone().addScaledVector(r, s * width),
-            b = l.p.clone().addScaledVector(l.r, s * width),
-            o = mesh(
-              new T.BoxGeometry(0.092, 0.033, a.distanceTo(b) + 0.012),
-              i % 8 < 4 ? white : orange,
-            );
-          o.position.lerpVectors(a, b, 0.5);
-          o.lookAt(b);
+          let q = p
+            .clone()
+            .addScaledVector(r, s * (width + 0.22 + 0.045 * Math.sin(i * 2)));
+          verts.push(q.x, 0, q.z);
+          uv.push(s * 1.23, (i * curve.getLength()) / 720);
+        }
+        let k = i * 2;
+        if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+        if (i % 2 == 0)
+          for (let s of [-1, 1]) {
+            let l = road[(i + 2) % 360],
+              a = p.clone().addScaledVector(r, s * width),
+              b = l.p.clone().addScaledVector(l.r, s * width),
+              o = mesh(
+                new T.BoxGeometry(0.092, 0.033, a.distanceTo(b) + 0.012),
+                i % 8 < 4 ? white : orange,
+              );
+            o.position.lerpVectors(a, b, 0.5);
+            o.lookAt(b);
+          }
+      }
+      let geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+      geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      mesh(
+        geo,
+        new T.MeshStandardMaterial({
+          map: gravel,
+          color: 0xe6bd99,
+          side: T.DoubleSide,
+        }),
+        scene,
+      ).receiveShadow = true;
+      for (let i = 0; i < 20; i++)
+        for (let j = 0; j < 2; j++) {
+          let o = mesh(
+            new T.BoxGeometry(0.351, 0.003, 0.2),
+            (i + j) % 2 ? black : white,
+          );
+          o.position
+            .copy(gates[0].p)
+            .addScaledVector(gates[0].r, (i - 9.5) * 0.35)
+            .addScaledVector(gates[0].d, -j * 0.2);
+          o.rotation.y = gates[0].a;
         }
     }
-    let geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
-    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    mesh(
-      geo,
-      new T.MeshStandardMaterial({
-        map: gravel,
-        color: 0xe6bd99,
-        side: T.DoubleSide,
-      }),
-      scene,
-    ).receiveShadow = true;
-    for (let i = 0; i < 20; i++)
-      for (let j = 0; j < 2; j++) {
-        let o = mesh(
-          new T.BoxGeometry(0.351, 0.003, 0.2),
-          (i + j) % 2 ? black : white,
-        );
-        o.position
-          .copy(gates[0].p)
-          .addScaledVector(gates[0].r, (i - 9.5) * 0.35)
-          .addScaledVector(gates[0].d, -j * 0.2);
-        o.rotation.y = gates[0].a;
+    for (let [i, g] of gates.entries())
+      for (let s of [-1, 1]) {
+        let p = g.p.clone().addScaledVector(g.r, width * s);
+        function post(r, b, h, y, m) {
+          let o = mesh(new T.CylinderGeometry(r, b, h, 16), m);
+          o.position.copy(p);
+          o.position.y = y;
+        }
+        if (boat) {
+          post(0.14, 0.22, 0.4, 0.15, orange);
+          post(0.164, 0.18, 0.09, 0.18, white);
+          post(0.07, 0.14, 0.12, 0.41, orange);
+        } else {
+          post(0.019, 0.024, 0.92, 0.46, black);
+          post(0.028, 0.028, 0.18, 0.19, white);
+          let o = mesh(
+            new T.BoxGeometry(0.014, 0.49, 0.19),
+            i ? orange : black,
+          );
+          o.position.copy(p).addScaledVector(g.r, s * 0.1);
+          o.position.y = 0.69;
+          o.rotation.y = g.a + Math.PI / 2;
+        }
       }
+    batch(decor);
   }
-  for (let [i, g] of gates.entries())
-    for (let s of [-1, 1]) {
-      let p = g.p.clone().addScaledVector(g.r, width * s);
-      function post(r, b, h, y, m) {
-        let o = mesh(new T.CylinderGeometry(r, b, h, 16), m);
-        o.position.copy(p);
-        o.position.y = y;
-      }
-      if (boat) {
-        post(0.14, 0.22, 0.4, 0.15, orange);
-        post(0.164, 0.18, 0.09, 0.18, white);
-        post(0.07, 0.14, 0.12, 0.41, orange);
-      } else {
-        post(0.019, 0.024, 0.92, 0.46, black);
-        post(0.028, 0.028, 0.18, 0.19, white);
-        let o = mesh(new T.BoxGeometry(0.014, 0.49, 0.19), i ? orange : black);
-        o.position.copy(p).addScaledVector(g.r, s * 0.1);
-        o.position.y = 0.69;
-        o.rotation.y = g.a + Math.PI / 2;
-      }
-    }
-  batch(decor);
   let target = new T.Group();
   scene.add(target);
   for (let s of [-1, 1]) {
@@ -273,7 +281,7 @@ export function build(boat, layout, color, spec) {
     o.position.x = s * 0.074;
     o.rotation.z = -s * 0.72;
   }
-  target.scale.setScalar(2.5);
+  target.scale.setScalar(indoor ? 0.64 : 2.5);
   let dust = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshBasicMaterial({
@@ -292,6 +300,7 @@ export function build(boat, layout, color, spec) {
     scene.traverse((o) => {
       if (o.isReflector) o.dispose();
       o.geometry?.dispose();
+      if (o.material?.map?.isCanvasTexture) o.material.map.dispose();
       if (o.material) materials.add(o.material);
       o.shadow?.dispose();
       if (o.isInstancedMesh) o.dispose();
@@ -300,6 +309,9 @@ export function build(boat, layout, color, spec) {
   }
   return {
     spec,
+    extent,
+    indoor,
+    stones,
     boat,
     layout,
     globe,

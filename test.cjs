@@ -83,7 +83,7 @@ const { _electron } = require("playwright-core"),
     for (let b = 0; b < 2; b++) {
       await click("kind" + b * 3);
       for (let l = 0; l < 2; l++) {
-        await click("layout" + l);
+        await p.selectOption("#venue", String(l));
         await click("go");
         await p.keyboard.press("v");
         await p.mouse.wheel(0, -170);
@@ -125,6 +125,40 @@ const { _electron } = require("playwright-core"),
     await click("pause");
     await click("exit");
     assert(await p.isChecked("#assist"));
+
+    await click("kind0");
+    await click("reference");
+    assert((await p.innerText("#home")).includes("MT14R"));
+    for (let n of [2, 3, 4]) {
+      await p.selectOption("#venue", String(n));
+      await click("go");
+      await p.keyboard.down("s");
+      await p.waitForFunction(() =>
+        document.getElementById("channels").textContent.includes("Brake"),
+      );
+      assert.equal(+(await p.innerText("#speed")), 0);
+      await p.keyboard.up("s");
+      await p.keyboard.down("s");
+      await p.waitForFunction(
+        () =>
+          document.getElementById("channels").textContent.startsWith("R　") ||
+          document.getElementById("channels").textContent.includes("LOW R"),
+      );
+      await p.keyboard.up("s");
+      await click("pause");
+      await click("exit");
+    }
+    await click("Settings");
+    await p.selectOption("#esc", "1");
+    await click("Drive");
+    await click("kind1");
+    await click("reference");
+    await click("go");
+    await p.keyboard.down("s");
+    await p.waitForFunction(() =>
+      document.getElementById("channels").textContent.includes("LOW R"),
+    );
+    await p.keyboard.up("s");
     assert.equal(errors.length, 0);
     console.log("passed");
   } finally {

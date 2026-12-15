@@ -156,3 +156,45 @@ for (let k of [0, 2]) {
   assert(k === 2 ? air === 0 : air > 0);
   console.log("Dirt traversal", k, peak, air);
 }
+import { vehicle, transmission } from "./vehicles";
+for (let k = 0; k < 3; k++) {
+  let [w, s] = setup(0, k);
+  w.spec = vehicle(w.spec, true);
+  const tick = (gas, n, immediate = false) => {
+    for (let i = 0; i < n; i++)
+      step(
+        s,
+        w,
+        false,
+        { ...power, immediate },
+        [0, gas, false],
+        1 / 120,
+        false,
+      );
+  };
+  tick(-1, 240);
+  assert.equal(s.v, 0);
+  tick(0, 10);
+  tick(-1, 30);
+  assert(s.v < 0);
+  s = reset(w);
+  tick(-1, 10);
+  tick(0, 125);
+  tick(-1, 20);
+  assert.equal(s.v, 0);
+  s = reset(w);
+  tick(-1, 30, true);
+  assert(s.v < 0);
+}
+for (let speed of [6, 19]) {
+  const [w, s] = setup(0, 1);
+  w.spec = vehicle(w.spec, false);
+  s.z = 5;
+  w.width = 10;
+  w.road = [{ p: { x: 2, z: 5 } }];
+  s.v = speed;
+  for (let i = 0; i < 200; i++)
+    step(s, w, false, power, [0, -1, false], 1 / 120, false);
+  assert(speed === 6 ? !s.crash && s.v === 0 : s.crash === "Flipped");
+}
+console.log("Brake, reverse, timeout and pitch tests passed");

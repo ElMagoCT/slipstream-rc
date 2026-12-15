@@ -1,3 +1,4 @@
+import { transmission } from "./vehicles";
 import { recovery } from "./fleet";
 import { ground, shore } from "./terrain";
 export const clamp = (n, a = -1, b = 1) => Math.max(a, Math.min(b, n));
@@ -6,6 +7,14 @@ export function reset(w) {
   const { p, a } = w.gates[0];
   return {
     height: 0,
+    extraSpin: 0,
+    gear: "N",
+    pull: false,
+    reverseWindow: 0,
+    slip: 0,
+    ax: 0,
+    low: !!w.indoor,
+    penalty: 0,
     rescue: 0,
     overload: 0,
     support: 0,
@@ -50,6 +59,8 @@ export function recover(s, w) {
   }
   Object.assign(s, {
     ...n,
+    low: s.low,
+    penalty: s.penalty,
     x: s.x,
     z: s.z,
     yaw: s.yaw,
@@ -80,10 +91,16 @@ function contacts(s, w, timed) {
     wb *= Math.cos(s.grade);
     track *= Math.cos(s.bank);
   }
-  const radius = (w.spec.crawl ? 0.09 : 0.079) * w.spec.scale;
+  const radius = w.spec.radius || (w.spec.crawl ? 0.09 : 0.079) * w.spec.scale;
   function patch(x, z) {
     let center = ground(w, x, z, timed);
-    if (w.boat || Math.abs(x) > 23 || Math.abs(z) > 4) return center;
+    if (
+      w.boat ||
+      (!w.indoor &&
+        (Math.abs(x) > 23 * (w.extent || 1) ||
+          Math.abs(z) > 4 * (w.extent || 1)))
+    )
+      return center;
     for (let a of [-0.8, -0.42, 0.42, 0.8]) {
       let d = radius * a;
       center = Math.max(
@@ -128,14 +145,45 @@ export function step(s, w, boat, tune, input, h, timed) {
       [s.x, s.z, s.yaw, s.height, s.pitch, s.roll].map((x) => +x.toFixed(4)),
     );
   s.t += h;
-  let { scale, drive, top, crawl, cg, track, wb, k } = w.spec;
+
+  let {
+    scale,
+    drive,
+    top,
+    crawl,
+    cg,
+    track,
+    wb,
+    k,
+    front = 0.387,
+    mass = 1,
+    rwd = false,
+  } = w.spec;
+  const m = w.extent || 1,
+    low = !boat && s.low,
+    brakeOnly = !boat && transmission(s, gas, tune.immediate, h);
+  if (!boat) {
+    front = (tune.balance ?? front * 100) / 100;
+    let weight = 1 + (tune.ballast || 0) / 100;
+    mass *= weight;
+    drive /= weight;
+    cg /= Math.sqrt(weight);
+  }
+  let rawGas = gas;
+  if (low) {
+    top = Math.min(top, 1.55 * scale ** 0.25);
+    drive = Math.min(12, drive * 1.2);
+  }
+  if (!boat && gas < 0 && gas > -0.075) gas = 0;
+  if (brakeOnly && s.v <= 0.05) gas = 0;
+
   let sn = Math.sin(s.yaw),
     cs = Math.cos(s.yaw),
     speed = Math.abs(s.v),
     old = s.v,
     x = s.x,
     z = s.z;
-  let shoreDist = boat ? shore(x, z, w.layout) : -100;
+  let shoreDist = boat ? m * shore(x / m, z / m, w.layout) : -100;
   s.beach = shoreDist > -0.28;
   if (boat && shoreDist < -2) {
     s.wetX = x;
@@ -163,22 +211,59 @@ export function step(s, w, boat, tune, input, h, timed) {
       roadDist = Math.min(roadDist, (p.x - x) ** 2 + (p.z - z) ** 2);
   s.off = !boat && roadDist > w.width ** 2;
   let grip = tune.grip * 0.01,
-    rock = !boat && Math.abs(x) < 21 && Math.abs(z) < 3;
+    rock = !boat && (w.indoor || (Math.abs(x) < 21 * m && Math.abs(z) < 3 * m));
+  const loose =
+    rock &&
+    (w.indoor
+      ? z < -3.35
+      : Math.abs(x / m + 10) < 3.4 || Math.abs(x / m - 11) < 3);
+  const contact = clamp(
+    1 - (Math.max(...s.travel) - Math.min(...s.travel)) / (scale * 0.21),
+    0.52,
+    1,
+  );
+  const frontLoad = clamp(
+    front - ((s.ax / 9.81 + Math.sin(s.grade)) * cg) / wb,
+    0.03,
+    0.97,
+  );
+  const normal =
+    9.81 * mass * Math.max(0.28, Math.cos(s.grade) * Math.cos(s.bank));
+
   let limit = grip * (boat ? 18 : rock ? 14 : s.off ? 12 : 18.9),
     power = tune.power * 0.01;
-  if (rock && !s.air)
-    limit *= Math.max(0.48, Math.cos(s.grade) * Math.cos(s.bank));
-  let braking = gas * s.v < 0 && speed > 0.12;
+  if (rock && !s.air) {
+    const mu =
+      grip * (loose ? 1.08 : w.indoor ? 1.38 : 1.22) * (crawl ? 1.25 : 1);
+    limit = (mu * normal * contact) / mass;
+  }
+  let braking = brakeOnly || (gas * s.v < 0 && speed > 0.12);
   let thrust =
     gas * (braking ? tune.brake * 0.16 : drive * power * (gas < 0 ? 0.46 : 1));
   let drag = drive * (s.v / top) * Math.abs(s.v / top);
-  let force = clamp(thrust, -limit, limit);
+  let capacity = limit * (rwd && !braking ? 1 - frontLoad : 1);
+  const demand =
+    boat || s.air || braking
+      ? 0
+      : Math.max(0, (Math.abs(thrust) - capacity) / Math.max(1, capacity));
+  s.slip = mix(
+    s.slip,
+    clamp(demand * 1.3, 0, 1),
+    1 - Math.exp(-h * (demand > 0 ? 11 : 6)),
+  );
+  let force =
+    clamp(thrust, -capacity, capacity) *
+    (rock ? 1 - (loose ? 0.28 : 0.18) * s.slip : 1);
+  if (!boat && speed > top)
+    drag = Math.sign(s.v) * Math.min(20, Math.abs(drag));
+
   let slope = 9.81 * Math.sin(s.grade);
   let accel =
     force - drag - (boat ? 0.16 : s.off && !rock ? 0.32 : 0.055) * s.v - slope;
   if (rock && !s.air) {
     accel -= s.v * (crawl ? 0.12 : 0.34);
-    if (crawl && gas) accel += clamp(slope, -3, 3) * Math.abs(gas);
+    if (low && gas && !braking)
+      accel += clamp(slope, -2, 2) * Math.abs(gas) * (1 - s.slip);
   }
   if (slide && !boat) accel -= s.v * 2.4;
   if (s.beach) {
@@ -192,17 +277,31 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   if (s.air) accel = -0.035 * s.v;
   s.v = clamp(s.v + accel * h, -top * 0.44, top * 1.25);
+  if (brakeOnly && !s.air && Math.abs(slope) < limit) {
+    if ((old >= 0 && s.v < 0) || Math.abs(s.v) < 0.065) s.v = 0;
+    else if (old < 0) s.v = Math.min(0, s.v + h * tune.brake * 0.16);
+  }
+
   if (!gas && !s.air)
     s.v =
       Math.sign(s.v) *
-      Math.max(0, Math.abs(s.v) - h * (crawl ? 13 : boat ? 0.25 : 0.71));
+      Math.max(
+        0,
+        Math.abs(s.v) -
+          h * (crawl || low ? Math.min(limit, 10) : boat ? 0.25 : 0.71),
+      );
   let wheelie = clamp((s.pitch - s.grade) * 2, 0, 1);
   let angle = s.steer * tune.lock * 0.005 * (crawl ? 1.5 : 1);
   let desired = boat
     ? (-s.v * angle * (w.spec.turn || 1)) /
       (0.85 * scale + 0.018 * speed * speed)
     : (-s.v * Math.tan(angle)) / (wb + 0.017 * speed * speed);
-  let yawGrip = boat ? 1 : 1 - wheelie * 0.89;
+  let yawGrip = boat
+    ? 1
+    : (1 - wheelie * 0.89) *
+      clamp(1 + (frontLoad - front) * 0.43, 0.68, 1.25) *
+      (1 - s.slip * (rock ? 0.46 : 0.08));
+
   if (!s.air)
     s.rate = mix(
       s.rate,
@@ -219,17 +318,25 @@ export function step(s, w, boat, tune, input, h, timed) {
   let lateral =
     limit *
     Math.sqrt(Math.max(0.18, 1 - (force / limit) ** 2)) *
-    (slide && !boat ? 0.32 : 1);
+    (slide && !boat ? 0.32 : 1) *
+    (rock ? 1 - 0.56 * s.slip : 1);
   let ay = s.air
     ? 0
     : clamp(-side * (boat ? 5.4 : 23) * grip, -lateral, lateral);
   s.side = side + (ay - (s.air ? 0 : 9.81 * Math.sin(s.bank))) * h;
-  s.spin -= (s.v * h) / (0.079 * scale);
+  s.extraSpin =
+    (s.extraSpin || 0) -
+    (s.slip * Math.sign(gas) * Math.min(5, top) * h) /
+      (w.spec.radius || 0.079 * scale);
+  s.spin -=
+    ((s.v + s.slip * Math.sign(gas) * Math.min(5, top)) * h) /
+    (w.spec.radius || 0.079 * scale);
+
   if (!s.air && !boat && rock) {
     let hill = Math.abs(Math.sin(s.bank));
-    if (hill < 0.85 && Math.abs(s.side) < 0.65)
+    if (hill * 9.81 < lateral && Math.abs(s.side) < 0.65)
       s.side *= Math.exp(-h * (crawl ? 75 : 24));
-    if (crawl && !gas && !s.v) s.side = 0;
+    if ((crawl || low) && !gas && !s.v && hill * 9.81 < lateral) s.side = 0;
   }
   let forward = s.v * (boat || s.air ? 1 : Math.cos(s.grade)),
     across = s.side * (boat || s.air ? 1 : Math.cos(s.bank));
@@ -245,12 +352,17 @@ export function step(s, w, boat, tune, input, h, timed) {
           dz = s.z - g.p.z - b * w.width * g.r.z,
           r = (boat ? 0.21 : 0.02) + track * 0.55,
           l = Math.hypot(dx, dz);
-        if (l < r && l > 0.0001 && s.height < 0.5) {
+        if (l < r && l > 0.0001 && (w.indoor || s.height < 0.5)) {
           s.x += dx * (r / l - 1);
           s.z += dz * (r / l - 1);
           hit = true;
         }
       }
+  if (hit && s.impact < s.t && w.indoor) {
+    s.penalty += 2;
+    s.impact = s.t + 0.8;
+    s.v *= 0.45;
+  }
   if (hit && s.impact < s.t) {
     s.rr += clamp(s.side + old * 0.55, -10, 10);
     s.v *= -0.18;
@@ -259,8 +371,8 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   if (
     boat &&
-    shore(x, z, w.layout) > 0 &&
-    shore(s.x, s.z, w.layout) > shoreDist &&
+    shoreDist > 0 &&
+    m * shore(s.x / m, s.z / m, w.layout) > shoreDist &&
     shoreDist > 1.8
   ) {
     s.x = x;
@@ -268,9 +380,11 @@ export function step(s, w, boat, tune, input, h, timed) {
     s.v *= 0.5;
     s.side = 0;
   }
-  if (!boat && (Math.abs(s.x) > 71 || Math.abs(s.z) > 69)) {
-    s.x = clamp(s.x, -71, 71);
-    s.z = clamp(s.z, -69, 69);
+  let xmax = w.indoor ? 12.22 : 71 * m,
+    zmax = w.indoor ? 6.86 : 69 * m;
+  if (!boat && (Math.abs(s.x) > xmax || Math.abs(s.z) > zmax)) {
+    s.x = clamp(s.x, -xmax, xmax);
+    s.z = clamp(s.z, -zmax, zmax);
     s.v = 0;
     s.side = 0;
   }
@@ -299,7 +413,13 @@ export function step(s, w, boat, tune, input, h, timed) {
     let normal =
       gap > stroke
         ? 0
-        : clamp(9.81 - gap * omega * omega + closing * omega * 1.36, 0, 145);
+        : clamp(
+            9.81 -
+              gap * omega * omega +
+              (closing * omega * 1.36 * (tune.damping || 100)) / 100,
+            0,
+            145,
+          );
     s.vy += (normal - 9.81) * h;
     s.height += s.vy * h;
     if (s.height < floor - stroke) {
@@ -346,10 +466,11 @@ export function step(s, w, boat, tune, input, h, timed) {
   s.hang = s.air ? s.hang + h : 0;
   // Angular acceleration from the load moment around the outside tire or chine.
   let ax = (s.v - old) / h,
-    ratio = ((ax / 9.81) * cg) / (wb * 0.387),
+    ratio = ((ax / 9.81) * cg) / (wb * front),
     lat = boat
       ? ay / ((w.spec.shape === "cat" ? 18.6 : 15.9) * scale ** 0.08)
       : (ay * cg) / (9.81 * track * 0.5);
+  s.ax = mix(s.ax, clamp(ax, -28, 28), 1 - Math.exp(-h * 18));
   let lift = s.pitch - s.grade,
     lean = s.roll - s.bank;
   if (s.air) {
@@ -367,16 +488,24 @@ export function step(s, w, boat, tune, input, h, timed) {
         0.035 * Math.sin(s.t * 6 + z) * clamp(speed / 10)
       : 0;
     let wheelTorque =
-      !boat && !crawl && ratio > 1.16
-        ? Math.max(0, ratio - 1.16) *
-          (k === 0 ? [38, 52, 82, 121][w.spec.pack] : 40)
+      !boat && ratio > 1.16
+        ? Math.max(0, ratio - 1.16) * clamp(3.3 * drive * power, 28, 126)
         : 0;
+    // Rear lift is driven by braking moment about the front axle, including deceleration on slopes.
+    const load =
+      braking && !boat && old > 0
+        ? (Math.max(0, -s.ax) * cg) / (9.81 * wb * (1 - front))
+        : 0;
+    const bite = clamp((speed - 5) / 7, 0, 1) * clamp(-rawGas, 0, 1);
+    let brakeTorque = boat ? 0 : Math.max(0, load - 0.46) * bite * 130;
+    if (lift < -0.48 && s.pr < 0) brakeTorque += Math.max(0, -lift - 0.48) * 80;
     let pitchTarget = bow + s.grade + clamp(ratio, -1, 1) * 0.046;
     s.pr +=
       h *
-      ((pitchTarget - s.pitch) * (lift > 0.12 && !boat ? 50 : 220) +
+      ((pitchTarget - s.pitch) * (Math.abs(lift) > 0.12 && !boat ? 50 : 220) -
+        brakeTorque +
         wheelTorque -
-        s.pr * (lift > 0.12 ? 6 : 21));
+        s.pr * (Math.abs(lift) > 0.12 ? 6 : 21));
     // A short rudder input banks the hull. Only sustained lateral load or a hard impact can trip it.
     let cat = w.spec.shape === "cat";
     let risk =
@@ -390,12 +519,18 @@ export function step(s, w, boat, tune, input, h, timed) {
       risk,
       1 - Math.exp(-h * (risk > s.overload ? 4.6 : 8)),
     );
+    // A tire catching while sliding converts lateral momentum into roll.
+    let catchLoad = !boat
+      ? ((Math.abs(s.side) * Math.abs(ay) * cg) / (track * 9.81)) *
+        (rock ? 1.1 : 0.54)
+      : 0;
+    if (!boat) lat += Math.sign(ay) * Math.min(1.6, catchLoad);
     let tripping = boat
       ? s.overload > 1.03 && risk > 1.03
       : Math.abs(lat) > 1 && speed > 3;
     let rollTarget =
       s.bank +
-      clamp(lat) * (boat ? w.spec.bank || 0.27 : 0.115) +
+      clamp(lat) * (boat ? -(w.spec.bank || 0.27) : 0.115) +
       (boat ? 0.021 * Math.sin(s.t * 5 + x) : 0);
     s.rr +=
       h *
@@ -417,7 +552,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     !boat && !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
   s.bounce += (-s.compression * 640 - s.bounce * 25) * h;
   s.compression = clamp(s.compression + s.bounce * h, -0.035, 0.026);
-  if (!timed) return;
+  if (!timed && !w.indoor) return;
   let g = w.gates[s.next % w.gates.length],
     dx = s.x - g.p.x,
     dz = s.z - g.p.z;
@@ -427,7 +562,13 @@ export function step(s, w, boat, tune, input, h, timed) {
     Math.abs(dx * g.r.x + dz * g.r.z) < w.width
   ) {
     s.splits.push(s.t);
-    if (s.next === w.gates.length) s.finish = true;
-    else s.next++;
+    if (s.next === w.gates.length) {
+      if (timed) s.finish = true;
+      else {
+        s.next = 1;
+        s.laps = (s.laps || 0) + 1;
+        s.splits = [];
+      }
+    } else s.next++;
   }
 }

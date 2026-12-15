@@ -2,7 +2,7 @@
 
 [Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip)
 
-Drive a trophy truck, buggy, crawler or deep-V boat around Alpine Park and Amber Cove. Land vehicles and the custom Vector have three sizes and four simulated power setups. Six additional boat presets use fixed dimensions and power profiles. Choose Free drive for practice drills and ramps or Time trial for timed gates, split times and ghosts.
+Drive around Alpine Park, Amber Cove, Red Quarry or North Reach. Crawl Hall 02 adds an indoor land course. Custom land vehicles and the Vector boat have three sizes and four power setups. Choose Free drive for practice drills and ramps or Time trial for timed gates, split times and ghosts.
 
 On Windows, extract the whole ZIP and run **Slipstream RC.exe** from its folder. The desktop build works offline. The browser build needs WebGL 2 and a keyboard or controller. Progress stays local to each browser or desktop profile.
 
@@ -14,6 +14,10 @@ Start with a 2S buggy and press V to watch it from a stationary position. Drive 
 | --- | --- | --- |
 | Drive and steer | WASD or arrows | Triggers and left stick |
 | Handbrake | Space | A |
+| Brake, release and press again for reverse | S or down arrow | Left trigger twice |
+| Low gear | L | Left bumper |
+| Fine throttle and steering | Hold Shift | Use proportional input |
+| Start outdoor rock trail in Free drive | P | |
 | Camera | C | Y |
 | Zoom | Scroll or + and − | D-pad up and down |
 | Reset zoom | 0 | |
@@ -22,7 +26,29 @@ Start with a 2S buggy and press V to watch it from a stationary position. Drive 
 | Restart | R | X |
 | Pause | Esc | Menu |
 
-Zoom is remembered separately for each camera. In Time trial, recovery restarts the run. The pace ghost is a reference lap recorded with a 3S truck or the original Vector. Personal records are separate for each park, vehicle class, size and power setup.
+Zoom is remembered separately for each camera. In Time trial, recovery restarts the run. Alpine Park and Amber Cove have pace ghosts recorded with a 3S truck or the original Vector. The other courses use your personal ghost after your first lap. Records are separate for each park, vehicle, size and power setup.
+
+## Precision driving
+
+Choose Truck → Brophy · MT14R for the club setup. For a first precision lap, select Crawl Hall 02, Free drive and Chase. Low range engages automatically indoors. Follow the gates over the bridge, rollers, side slopes and rocks. Each contact adds two seconds, with a brief cooldown.
+
+All cars can crawl. Tap L below 5 km/h to change range. Watch the slip indicator on loose ground. Ease off and try a different line if the tires spin. Shift reduces keyboard throttle to 55% and steering to 65%. Garage lets you set front weight bias, added weight and shock damping.
+
+The first negative car input applies the brake. Release to neutral and press again within 0.82 seconds to engage reverse. Under Settings, choose Immediate reverse for one continuous input. Boats keep direct reverse. Fixed driver stand zoom keeps the viewing angle constant as the vehicle moves away.
+
+### Reference cars
+
+| Class | Reference | Wheelbase |
+| --- | --- | --- |
+| Truck | [Brophy RC Club Jyscend 1/14 4WD on the JIUSI MT14R platform](https://github.com/ElMagoCT/brophy-rc-club/blob/main/car/index.html) | 195 mm |
+| Buggy | [Losi Mini-B brushless 2WD](https://www.losi.com/product/losi-1-16-mini-b-2s-2wd-rtr-brushless-buggy-battery-and-charger-included-red/LOS01024T1.html) | 191 mm |
+| Crawler | [Axial SCX24 Deadbolt](https://www.axialadventure.com/product/axial-1-24-scx24-deadbolt-4wd-rock-crawler-brushed-rtr/AXI90081.html) | 133.5 mm |
+
+Only the MT14R is listed as a shared club vehicle. These are unofficial approximations using original geometry. Mass distribution, suspension, tire response and performance are estimated.
+
+Driver feedback on [stand cameras](https://www.reddit.com/r/rccars/comments/16ssqwc) and [off-throttle steering](https://steamcommunity.com/app/335070/discussions/0/2985287984619691899/) motivated adjustable framing and load-sensitive steering. The [crawler setup discussion](https://naughtyboyrc.com/blogs/news/how-to-set-up-your-rc-crawler-for-maximum-traction) and [boat handling discussion](https://www.intlwaters.com/threads/deep-vee-chine-walking-question.44807/) informed the practice scenarios. These are qualitative references.
+
+The new environments use [Drackenstein Quarry](https://polyhaven.com/a/drackenstein_quarry) and [Radkow Lake](https://polyhaven.com/a/radkow_lake), both CC0 from Poly Haven.
 
 ## Boat presets
 

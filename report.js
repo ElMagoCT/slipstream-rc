@@ -21,7 +21,7 @@ for (const m of models)
     assert(p.mass > 0 && p.track > 0 && p.wb > 0);
     all.push(p);
   }
-assert.equal(all.length, 63);
+assert.equal(all.length, 65);
 let errors = [];
 for (const profile of all) {
   const r = measurements(profile);

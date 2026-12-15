@@ -1,3 +1,4 @@
+import { soil, channel } from "./river";
 import { resolveContact, siteSurface, elevation } from "./sites";
 import { axles } from "./axles";
 import { transmission } from "./vehicles";
@@ -8,7 +9,7 @@ export const mix = (a, b, k) => a + (b - a) * k;
 export function reset(w) {
   const { p, a } = w.gates[0];
   return {
-    height: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
+    height: w.river || w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
     landingAngle: null,
     tumble: 0,
     scrub: 0,
@@ -25,7 +26,7 @@ export function reset(w) {
     penalty: 0,
     rescue: 0,
     overload: 0,
-    support: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
+    support: w.river || w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
     vy: 0,
     bounce: 0,
     compression: 0,
@@ -205,8 +206,13 @@ export function step(s, w, boat, tune, input, h, timed) {
     old = s.v,
     x = s.x,
     z = s.z;
-  let shoreDist = boat ? m * shore(x / m, z / m, w.layout) : -100;
-  s.beach = shoreDist > -0.28;
+  let shoreDist =
+    w.river && boat
+      ? w.river(x, z)
+      : boat
+        ? m * shore(x / m, z / m, w.layout)
+        : -100;
+  s.beach = shoreDist > (w.spec.jet ? -0.075 : -0.28);
   if (boat && shoreDist < -2) {
     s.wetX = x;
     s.wetZ = z;
@@ -304,6 +310,7 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   let grip = tune.grip * 0.01,
     rock =
+      !w.river &&
       !w.site &&
       !boat &&
       (w.indoor || (Math.abs(x) < 21 * m && Math.abs(z) < 3 * m));
@@ -328,6 +335,11 @@ export function step(s, w, boat, tune, input, h, timed) {
   let limit = grip * (boat ? 18 : rock ? 14 : s.off ? 12 : 18.9),
     power = tune.power * 0.01;
   if (w.site) limit = grip * [10.6, 16.2, 18.6, 9.5, 13.8][s.surface];
+  if (w.river && !boat) {
+    s.surface = soil(x, z, w.river(x, z));
+    limit = grip * [10.6, 11.8, 7.2, 15.5][s.surface];
+    s.off = s.surface === 0 || s.surface === 2;
+  }
   if (rock && !s.air) {
     const mu =
       grip * (loose ? 1.08 : w.indoor ? 1.38 : 1.22) * (crawl ? 1.25 : 1);
@@ -428,11 +440,18 @@ export function step(s, w, boat, tune, input, h, timed) {
     if (low && gas && !braking && !w.stones)
       accel += clamp(slope, -2, 2) * Math.abs(gas) * (1 - s.slip);
   }
+  if (w.river && !boat) accel -= s.v * [0.14, 0.25, 0.86, 0.09][s.surface];
   if (slide && !boat) accel -= s.v * 2.4;
   if (s.beach) {
-    let normalVelocity =
-      (x * (-sn * s.v + cs * s.side) + z * (-cs * s.v - sn * s.side)) /
-      Math.max(1, Math.hypot(x, z));
+    let normalVelocity = w.river
+      ? (w.river(
+          x + (-sn * s.v + cs * s.side) * h,
+          z + (-cs * s.v - sn * s.side) * h,
+        ) -
+          shoreDist) /
+        h
+      : (x * (-sn * s.v + cs * s.side) + z * (-cs * s.v - sn * s.side)) /
+        Math.max(1, Math.hypot(x, z));
     if (normalVelocity >= 0 && shoreDist > 0 && gas * s.v >= 0)
       accel = -s.v * 14;
     else accel -= s.v * 2;
@@ -468,6 +487,8 @@ export function step(s, w, boat, tune, input, h, timed) {
         (0.8 + 0.2 * Math.abs(gas) * s.bite)) /
       (0.85 * scale + 0.018 * speed * speed)
     : (-s.v * Math.tan(angle)) / (wb + 0.017 * speed * speed);
+  // Steering on a jet follows pump thrust and falls away on lift.
+  if (w.spec.jet) desired *= 0.06 + 1.32 * Math.sqrt(Math.abs(gas)) * s.bite;
   let yawGrip = boat
     ? 1
     : (1 - wheelie * 0.89) *
@@ -539,10 +560,34 @@ export function step(s, w, boat, tune, input, h, timed) {
     across = s.side * (boat || s.air ? 1 : Math.cos(s.bank));
   s.x += (-sn * forward + cs * across) * h;
   s.z += (-cs * forward - sn * across) * h;
+  if (w.river) {
+    const d = w.river(s.x, s.z);
+    if (
+      w.layout === 9 &&
+      boat &&
+      !s.air &&
+      d < -0.2 &&
+      Math.abs(x) > 13 &&
+      Math.abs(x) < 37
+    ) {
+      const flow =
+        0.48 *
+        clamp((-d - 0.2) / 2, 0, 1) *
+        Math.sin((Math.PI * (Math.abs(x) - 13)) / 24);
+      s.x += flow * h;
+      s.z += flow * h * 0.588 * Math.cos(x * 0.098);
+    }
+    if (!boat && d < 0.06 && !s.air && d < w.river(x, z)) {
+      s.x = x;
+      s.z = z;
+      s.v *= -0.08;
+      s.side *= 0.1;
+    }
+  }
   s.meters += Math.hypot(s.x - x, s.z - z);
   s.peak = Math.max(s.peak, speed);
   let hit = w.site ? resolveContact(s, w, x, z) : false;
-  if (timed || !boat)
+  if (!w.meeting && (timed || !boat))
     for (let g of w.gates)
       for (let b of [-1, 1]) {
         let dx = s.x - g.p.x - b * w.width * g.r.x,
@@ -573,7 +618,8 @@ export function step(s, w, boat, tune, input, h, timed) {
   if (
     boat &&
     shoreDist > 0 &&
-    m * shore(s.x / m, s.z / m, w.layout) > shoreDist &&
+    (w.river ? w.river(s.x, s.z) : m * shore(s.x / m, s.z / m, w.layout)) >
+      shoreDist &&
     shoreDist > 1.8
   ) {
     s.x = x;
@@ -613,7 +659,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     }
   } else {
     // Damped suspension with static sag. Contact force cannot pull the chassis down.
-    const stroke = (w.spec.stroke??(crawl ? 0.048 : 0.033)) * scale,
+    const stroke = (w.spec.stroke ?? (crawl ? 0.048 : 0.033)) * scale,
       omega = (crawl ? 31 : 38) / Math.sqrt(scale);
     const slopeSpeed = clamp((floor - s.support) / h, -9, 9);
     s.support = floor;
@@ -833,7 +879,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     !boat && !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
   s.bounce += (-s.compression * 640 - s.bounce * 25) * h;
   s.compression = clamp(s.compression + s.bounce * h, -0.035, 0.026);
-  if (!timed && !w.indoor) return;
+  if (!timed && !w.indoor && !w.meeting) return;
   let g = w.gates[s.next % w.gates.length],
     dx = s.x - g.p.x,
     dz = s.z - g.p.z;

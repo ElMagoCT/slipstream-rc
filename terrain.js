@@ -1,3 +1,5 @@
+import { land } from "./river";
+import { ridingHeight } from "./meeting";
 import { elevation } from "./sites";
 import { indoorFloor } from "./courses";
 export const sizes = ["1/16", "1/10", "1/8"],
@@ -76,6 +78,8 @@ export function rampHeight(w, x, z) {
 }
 export function ground(w, x, z, timed) {
   let m = w.extent || 1;
+  if (w.river) return Math.max(0, land(x, z, w.river(x, z)));
+  if (w.meeting) return ridingHeight(x, z, elevation(5, x, z));
   if (w.site) return elevation(w.layout, x, z);
   let h = w.indoor
     ? indoorFloor(x, z)

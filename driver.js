@@ -1,3 +1,4 @@
+import { land } from "./river";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { ground, shore } from "./terrain";
@@ -254,12 +255,19 @@ export function makeDriver(scene) {
   return { root, pose };
 }
 function surface(w, x, z, timed) {
-  return w.boat ? 0.22 : ground(w, x, z, timed);
+  return w.river
+    ? Math.max(0, land(x, z, w.river(x, z)))
+    : w.boat
+      ? 0.22
+      : ground(w, x, z, timed);
 }
 export function positionDriver(w, s, timed, near = false) {
   let feet = new V();
   let home = w.gates[0].p;
-  if (w.boat) feet.set(home.x, 0.22, home.z + 4.1);
+  if (w.boat && w.river) {
+    const z = w.layout === 10 ? 38 : 16.9;
+    feet.set(0, land(0, z, w.river(0, z)), z);
+  } else if (w.boat) feet.set(home.x, 0.22, home.z + 4.1);
   else {
     let len = w.indoor ? 2.1 : w.layout === 6 ? 2.75 : 4.25;
     for (let i = 0; i < 16; i++) {
@@ -302,7 +310,8 @@ export function positionDriver(w, s, timed, near = false) {
 }
 function allowed(w, p, s) {
   let m = w.extent || 1;
-  if (w.boat)
+  if (w.river && w.river(p.x, p.z) < 0.03) return false;
+  if (w.boat && !w.river)
     return (
       Math.abs(p.x - w.gates[0].p.x) < 4.65 &&
       Math.abs(p.z - w.gates[0].p.z - 4.1) < 0.91
@@ -345,7 +354,7 @@ export function moveDriver(p, w, s, forward, right, dt, timed) {
     dz = Math.cos(p.heading);
   let vx = dx * forward - dz * right,
     vz = dz * forward + dx * right;
-  const distance = Math.min(dt, 0.16) * 2.42;
+  const distance = Math.min(dt, 0.16) * 3.85;
   let n = Math.ceil(distance / 0.055);
   if (moving)
     for (let i = 0; i < n; i++) {

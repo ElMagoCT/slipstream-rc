@@ -118,10 +118,11 @@ export function selectModel(cfg, id, cells) {
   cfg.size = m.size ?? 1;
   cfg.hull = m.hull ?? 0;
   cfg.pack = Math.max(0, packs.indexOf(cfg.batteries[m.id]));
-  if (cfg.boat && cfg.layout >= 4) {
+  if (cfg.boat && cfg.layout >= 4 && cfg.layout < 9) {
     cfg.landMap = cfg.layout;
     cfg.layout = cfg.lake ?? 0;
   }
+  if (cfg.layout >= 9) delete cfg.landMap;
   if (!cfg.boat && cfg.landMap != null) {
     cfg.lake = cfg.layout;
     cfg.layout = cfg.landMap;

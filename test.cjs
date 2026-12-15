@@ -14,7 +14,7 @@ const { _electron } = require("playwright-core"),
   try {
     let p = await app.firstWindow(),
       errors = [];
-    p.setDefaultTimeout(45000);
+    p.setDefaultTimeout(70000);
     p.on("pageerror", (e) => {
       errors.push(e);
       console.log(e.message);
@@ -28,10 +28,18 @@ const { _electron } = require("playwright-core"),
         false,
       ),
     );
-    await p.waitForSelector("#guideNext");
-    await p.click("#allControls");
+    await p.waitForSelector("#skipHelp");
+    await p.keyboard.down("w");
+    await p.waitForFunction(() =>
+      document.getElementById("lesson").innerText.includes("W"),
+    );
+    await p.keyboard.up("w");
+    await p.click("#skipHelp");
+    await p.click("#help");
     await p.click("#beginTour");
-    for (let i = 0; i < 3; i++) await p.click("#guideNext");
+    for (let i = 0; i < 8; i++) await p.click("#guideNext");
+    await p.waitForSelector("#vehicle.lessonFocus");
+    await p.click("#skipHelp");
     await p.waitForSelector("#go");
     await p.waitForTimeout(1200);
     console.log(
@@ -43,11 +51,65 @@ const { _electron } = require("playwright-core"),
     );
     let click = (id) =>
       p.evaluate((id) => document.getElementById(id).click(), id);
+    await p.selectOption("#venue", "5");
+    assert.equal(await p.locator("#venue option[value='6']").count(), 0);
+    await p.selectOption("#track", "4");
+    await click("tour");
+    assert(
+      (await p.innerText(".panorama")).includes("Club loop") ||
+        (await p.innerText(".panorama")).includes("CLUB LOOP"),
+    );
+    await click("runTour");
+    await p.waitForFunction(() =>
+      document.getElementById("course").textContent.includes("Dec 9"),
+    );
+    await click("pause");
+    await click("exit");
+    await p.selectOption("#track", "0");
+    await p.selectOption("#venue", "9");
+    for (let id of ["car0", "boat7", "boat8"]) {
+      await p.selectOption("#vehicle", id);
+      assert.equal(await p.inputValue("#venue"), "9");
+      await click("go");
+      await p.keyboard.down("w");
+      await p.waitForFunction(
+        () => Number(document.getElementById("speed").textContent) > 2,
+      );
+      await p.keyboard.up("w");
+      console.log("Shared map", id, await p.innerText("#progress"));
+      await click("pause");
+      await click("exit");
+    }
+    await p.selectOption("#vehicle", "car0");
     await click("nextVehicle");
     assert((await p.innerText("#home")).includes("Rustler"));
     await click("prevVehicle");
+    await p.selectOption("#venue", "10");
+    await click("go");
+    await p.keyboard.down("Shift");
+    await p.keyboard.down("w");
+    await p.waitForFunction(
+      () =>
+        parseFloat(
+          document.getElementById("cam").innerText.split("　").at(-1),
+        ) < 1.1,
+    );
+    await p.keyboard.up("w");
+    await p.keyboard.up("Shift");
+    await p.keyboard.press("e");
+    await p.waitForFunction(() =>
+      document.getElementById("hint").textContent.includes("Set down"),
+    );
+    await p.keyboard.press("e");
+    await p.waitForFunction(
+      () => !document.getElementById("hint").textContent.includes("Set down"),
+    );
+    console.log("Vehicle carry and set down passed");
+    await click("pause");
+    await click("exit");
     for (let i of [5, 6, 7, 8]) {
-      await p.selectOption("#venue", String(i));
+      await p.selectOption("#venue", String(i === 6 ? 5 : i));
+      if (i === 6) await p.selectOption("#track", "5");
       await click("tour");
       assert(await p.locator(".panorama").isVisible());
       await click("next");
@@ -60,7 +122,7 @@ const { _electron } = require("playwright-core"),
 
       if (i === 5) {
         await p.waitForFunction(() =>
-          document.getElementById("cam").textContent.includes("First person"),
+          document.getElementById("cam").textContent.includes("First person · Stand"),
         );
         const start = await p.innerText("#cam");
         await p.keyboard.down("Shift");

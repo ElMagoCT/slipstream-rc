@@ -64,9 +64,12 @@ const { chromium } = require("playwright-core"),
         return route.fulfill({ path: require("path").resolve("docs", name) });
       });
     await page.goto(process.argv[2] || "https://slipstream.test/");
-    await page.click("#skipHelp");
-    await contains("ui", "WASD");
+    await page.waitForSelector("#skipHelp");
     await input("plug", 0, 1);
+    await input("axis", 0, 0.65);
+    await contains("lesson", "RT");
+    await input("axis", 0, 0);
+    await page.click("#skipHelp");
     await contains("ui", "RT / LT");
     await page.selectOption("#venue", "5");
     await page.selectOption("#track", "3");

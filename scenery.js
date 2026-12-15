@@ -1,3 +1,4 @@
+import { baseHeight, meetingSurface, addProps, dressMeeting } from "./meeting";
 import * as T from "three";
 import { batch } from "./models";
 import { elevation, sites, siteObjects, campusSurface } from "./sites";
@@ -11,7 +12,10 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     hill = layout === 7,
     deck = layout === 8,
     campus = !hill && !deck;
-  const y = (x, z) => elevation(layout, x, z);
+  const y = (x, z) =>
+    course.meeting
+      ? baseHeight(x, z, elevation(layout, x, z))
+      : elevation(layout, x, z);
   let obstacles = siteObjects(layout);
   let seed = 147;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -296,6 +300,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     p.setXYZ(i, x, h, z);
     uv.setXY(i, x / 3, z / 3);
     let kind = deck ? 2 : hill ? 3 : campusSurface(x, z);
+    if (course.meeting) kind = meetingSurface(x, z, kind);
     let col = deck
       ? 0x9aa3ac
       : hill
@@ -342,8 +347,8 @@ export function buildScenery(scene, layout, course, gravel, grass) {
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
- vec3 grit=texture2D(map,vMapUv*1.75).rgb;
- vec3 blades=texture2D(lawn,vMapUv*.7).rgb;
+ vec2 q=mat2(.76,.65,-.65,.76)*vMapUv;float blend=.5+.24*sin(q.x*2.)+.22*cos(q.y*1.8);vec3 grit=mix(texture2D(map,vMapUv*1.75).rgb,texture2D(map,q*2.23).rgb,blend);
+ vec3 blades=mix(texture2D(lawn,vMapUv*.7).rgb,texture2D(lawn,q*1.13+.09*sin(q)).rgb,blend);
  vec2 grid=abs(fract(vMapUv*vec2(8.,13.))-.5);
  float joints=1.-.15*smoothstep(.46,.496,max(grid.x,grid.y))*(1.-smoothstep(2.,10.,length(vViewPosition)));
  vec3 c=mix(vec3(.62)+grit*.84,vec3(.41)+blades*1.48,mixW.x);
@@ -569,7 +574,9 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     panel("BROPHY", -0.18, 5.1, 34.6, 10.5, 2.28, -pi / 2);
     panel("RC CLUB", -1.91, 4.56, 13.2, 3.58, 0.91, -pi / 2);
     for (let z of [-2, 6])
-      for (let i = 0; i < 6; i++) palm(-66 + i * 7.25, z, 10.6 + rand() * 4);
+      for (let i = 0; i < 6; i++)
+        if (course.meeting && z === 6 && i === 5) tree(-22.5, 6, 7.9);
+        else palm(-66 + i * 7.25, z, 10.6 + rand() * 4);
     for (let z of [-39, -26, -12, 14, 28, 40]) tree(-15, z, 9 + rand() * 4);
     for (let x of [-64, -57, -50, -43, -36, -29, -22])
       palm(x, 45, 12 + rand() * 4);
@@ -710,6 +717,11 @@ export function buildScenery(scene, layout, course, gravel, grass) {
   }
   function orangeColor() {
     return 0xff6923;
+  }
+  if (course.meeting) {
+    dressMeeting({ y, box, cyl, line, mesh, gates, width, rand });
+    batch(g);
+    return addProps(obstacles);
   }
   // Gate markers and a chequered stripe. The racing line follows the grade.
   for (let [i, a] of gates.entries())

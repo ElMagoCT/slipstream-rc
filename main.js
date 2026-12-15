@@ -1,3 +1,7 @@
+import { land, materials, channel, pools, islands } from "./river";
+import { ground } from "./terrain";
+import { instructor, pointOut, clearGuidePosition } from "./instructor";
+import { meetingViews } from "./meeting";
 import { models, selectModel, setupModel, picker } from "./catalog";
 import { help } from "./guide";
 import { splitBoards } from "./markers";
@@ -74,11 +78,22 @@ const useDriver = () => cfg.cam === 4 || cfg.cam === 5;
 cfg.cam = cfg.startCam;
 while (cfg.zoom.length < 6) cfg.zoom.push(1);
 let tour = -1;
-const shortcut = new URLSearchParams(location.search).get("course");
+const meetingLink =
+  new URLSearchParams(location.search).get("course") === "meeting";
+const shortcut = meetingLink
+  ? "brophy"
+  : new URLSearchParams(location.search).get("course");
+if (meetingLink) cfg.trackPicks["5-0"] = 4;
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) {
   cfg.layout = 5 + ["brophy", "chapel", "ridge", "garage"].indexOf(shortcut);
   cfg.kind = cfg.boat = cfg.timed = 0;
   cfg.selected = "car0";
+  delete cfg.landMap;
+}
+if (shortcut === "willow" || shortcut === "keys") {
+  cfg.layout = shortcut === "keys" ? 10 : 9;
+  cfg.selected = shortcut === "keys" ? "boat8" : "boat7";
+  cfg.timed = 0;
   delete cfg.landMap;
 }
 let selected = selectModel(
@@ -110,9 +125,37 @@ function cycle(delta) {
       .id,
   );
 }
+let lesson = null,
+  pointers = null,
+  lessonSnapshot;
+function endLesson(skip) {
+  lesson = null;
+  localStorage.setItem("inCarGuide", "yes");
+  Object.assign(cfg, lessonSnapshot);
+  selected = selectModel(cfg, cfg.selected);
+  load();
+  show();
+  if (!skip)
+    pointers = pointOut(() => {
+      pointers = null;
+      clearGuidePosition();
+    });
+}
+function beginDrive() {
+  lessonSnapshot = { ...cfg };
+  cfg.layout = 0;
+  cfg.timed = 0;
+  cfg.startCam = 5;
+  delete cfg.landMap;
+  selected = selectModel(cfg, "car0");
+  load();
+  restart();
+  lesson = instructor(endLesson);
+}
 let guidePage = 0,
   alternate = false;
 function openGuide(step = 0) {
+  if (step === 0) return beginDrive();
   guidePage = step;
   alternate = false;
   show("Help");
@@ -127,12 +170,32 @@ function nextGuide() {
 }
 const trackId = () => cfg.layout + "-" + Number(!!cfg.boat);
 const trackPick = () => cfg.trackPicks[trackId()] || 0;
+const campus = () => cfg.layout === 5 || cfg.layout === 6;
+const routes = () =>
+  campus()
+    ? [
+        ...tracks(5).map((n) => "Lawn · " + n),
+        ...tracks(6).map((n) => "Chapel · " + n),
+      ]
+    : tracks(cfg.layout);
+const routeIndex = () =>
+  trackPick() + (cfg.layout === 6 ? tracks(5).length : 0);
+function changeTrack(i) {
+  if (campus()) {
+    cfg.layout = i >= tracks(5).length ? 6 : 5;
+    if (cfg.layout === 6) i -= tracks(5).length;
+  }
+  cfg.trackPicks[trackId()] = i;
+  save();
+  load();
+  show();
+}
 let practice = false,
   drillTime = 0,
   cleared = false,
   inputs = [0, 0];
 function coach() {
-  if (w.indoor || w.site) return;
+  if (w.indoor || w.site || w.river) return;
   const b = cfg.boat,
     k = cfg.kind;
   let clean = !s.crash && !s.beach;
@@ -162,7 +225,9 @@ function coach() {
   }
 }
 let stand = new V(0, 2.1, 15);
-const save = () => localStorage.setItem("slipSettings", JSON.stringify(cfg)),
+const save = () => {
+    if (!lesson) localStorage.setItem("slipSettings", JSON.stringify(cfg));
+  },
   tune = () =>
     (cfg.setups[variant()] ??= {
       ...stock(),
@@ -218,6 +283,8 @@ let names = [
     "North Reach",
     "Crawl Hall 02",
     ...Object.values(sites).map((o) => o.name),
+    "Willow Run",
+    "Juniper Keys",
   ],
   cams = [
     "Chase",
@@ -246,11 +313,14 @@ function rival() {
 function load() {
   w?.dispose();
   w = build(cfg.boat, cfg.layout, tune().color, profile(), trackPick());
-  if (!w.boat) w.boards = splitBoards(w.scene, w);
+  if (w.meeting && selected.id === "car0" && tune().color === "#ff4731")
+    w.car.paint.color.set("#1548df");
+  if (!w.boat && !w.meeting && !w.river) w.boards = splitBoards(w.scene, w);
   best = JSON.parse(localStorage.getItem(bestKey()) || "null");
   restart(false);
 }
 function restart(go = true) {
+  carrying = null;
   cfg.cam = cfg.startCam;
   clearTape();
   practice = false;
@@ -262,7 +332,7 @@ function restart(go = true) {
     stand.set(...w.site.stand);
     stand.y += elevation(cfg.layout, stand.x, stand.z);
   }
-  if (!w.site && !w.indoor && !cfg.timed && cfg.kind === 2) {
+  if (!w.river && !w.site && !w.indoor && !cfg.timed && cfg.kind === 2) {
     s.x = -22 * w.extent;
     s.z = 0;
     s.yaw = -Math.PI / 2;
@@ -313,7 +383,7 @@ function play() {
   tour = -1;
   $("speed").textContent = "0";
   requireNeutral = !!current() && Math.abs(read()[1]) > 0.1;
-  sound();
+  if (navigator.userActivation?.hasBeenActive) sound();
   running = active = true;
   ui.hidden = true;
   hud.hidden = false;
@@ -323,8 +393,14 @@ function play() {
   last = performance.now();
   $("course").textContent =
     course() + (trackPick() ? " · " + tracks(cfg.layout)[trackPick()] : "");
+  // Refresh the stand distance before the first frame of the new course.
+  hudUpdate();
 }
 function pause() {
+  if (lesson) {
+    lesson.end(true);
+    return;
+  }
   if (!running) return;
   running = false;
   keys.clear();
@@ -373,7 +449,7 @@ function assist() {
   );
 }
 function visit(index) {
-  let group = views[cfg.layout];
+  let group = w.meeting ? meetingViews : views[cfg.layout];
   if (!group) return;
   tour = (index + group.length) % group.length;
   menu = "Explore";
@@ -417,6 +493,7 @@ function visit(index) {
   set("runTour", () => restart());
 }
 function show(page = "Drive") {
+  pointers?.end();
   tour = -1;
   ui.classList.remove("scouting");
   if (page === "Explore") page = "Drive";
@@ -453,9 +530,12 @@ function show(page = "Drive") {
         b
           ? boatInfo().brand +
               " • " +
-              { cat: "Catamaran", vee: "Deep V", sport: "Sport V" }[
-                profile().shape
-              ] +
+              {
+                cat: "Catamaran",
+                vee: "Deep V",
+                sport: "Sport V",
+                jet: "River jet",
+              }[profile().shape] +
               "　/　" +
               Math.round(profile().length) +
               " × " +
@@ -485,35 +565,44 @@ function show(page = "Drive") {
       (b ? assist() : "") +
       '</div><label class="venue"><small>Map</small><select id="venue" aria-label="Course">' +
       names
-        .slice(0, b ? 4 : names.length)
-        .map(
-          (n, i) =>
-            '<option value="' +
-            i +
-            '" ' +
-            (cfg.layout === i ? "selected" : "") +
-            ">" +
-            n +
-            "　 ·　" +
-            (sites[i]
-              ? sites[i].label
-              : i === 4
-                ? "Indoor precision"
-                : (b ? "Lake" : "Land") +
-                  "　" +
-                  (i === cfg.layout ? w.gates.length : [24, 28, 36, 40][i]) +
-                  " gates") +
-            "</option>",
+        .slice()
+        .map((n, i) =>
+          i === 6 || (b && i >= 4 && i < 9)
+            ? ""
+            : '<option value="' +
+              i +
+              '" ' +
+              ((campus() ? 5 : cfg.layout) === i ? "selected" : "") +
+              ">" +
+              (i === 5 ? "Brophy Campus" : n) +
+              "　 ·　" +
+              (i === 10
+                ? "Island lagoon"
+                : i === 9
+                  ? "River and trails"
+                  : i === 5
+                    ? "Lawn + Chapel"
+                    : sites[i]
+                      ? sites[i].label
+                      : i === 4
+                        ? "Indoor precision"
+                        : (b ? "Lake" : "Land") +
+                          "　" +
+                          (i === cfg.layout
+                            ? w.gates.length
+                            : [24, 28, 36, 40][i]) +
+                          " gates") +
+              "</option>",
         )
         .join("") +
       '</select></label><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
-      tracks(cfg.layout)
+      routes()
         .map(
           (name, i) =>
             '<option value="' +
             i +
             '" ' +
-            (trackPick() === i ? "selected" : "") +
+            (routeIndex() === i ? "selected" : "") +
             ">" +
             name +
             "</option>",
@@ -643,14 +732,20 @@ function show(page = "Drive") {
               (rival() === best ? "Personal ghost" : "Pace　 " + fmt(rival().t))
             : "")
         : b
-          ? "Launch ramps　 /　 Open lake"
-          : w.site
-            ? w.site.label + "　 /　 " + w.gates.length + " gates"
-            : w.indoor
-              ? w.gates.length + " gates　 /　 +2 s per contact"
-              : cfg.kind === 2
-                ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
-                : "Jumps　 /　 Open park"
+          ? w.layout === 10
+            ? "Lagoon　 /　 Island channels"
+            : w.river
+              ? "Three ponds　 /　 River channel"
+              : "Launch ramps　 /　 Open lake"
+          : w.river
+            ? "Bank trails　 /　 Mixed surfaces"
+            : w.site
+              ? w.site.label + "　 /　 " + w.gates.length + " gates"
+              : w.indoor
+                ? w.gates.length + " gates　 /　 +2 s per contact"
+                : cfg.kind === 2
+                  ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
+                  : "Jumps　 /　 Open park"
       : xbox()
         ? "B　 Back"
         : "Esc　 Back") +
@@ -668,8 +763,7 @@ function show(page = "Drive") {
   set("beginTour", () => openGuide(0));
   set("allControls", () => openGuide(3));
   set("doneHelp", closeGuide);
-  set("skipHelp", closeGuide);
-  set("guideNext", nextGuide);
+
   set("otherInput", () => {
     alternate = !alternate;
     show("Help");
@@ -706,13 +800,7 @@ function show(page = "Drive") {
     restart(false);
     show();
   });
-  if ($("track"))
-    $("track").onchange = (e) => {
-      cfg.trackPicks[trackId()] = +e.target.value;
-      save();
-      load();
-      show();
-    };
+  if ($("track")) $("track").onchange = (e) => changeTrack(+e.target.value);
   if ($("venue"))
     $("venue").onchange = (e) => {
       cfg.layout = +e.target.value;
@@ -749,7 +837,7 @@ function show(page = "Drive") {
         save();
         if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
           cfg.boat = +(cfg.kind === 3);
-          if (cfg.boat && cfg.layout >= 4) cfg.layout = 0;
+          if (cfg.boat && cfg.layout >= 4 && cfg.layout < 9) cfg.layout = 0;
           if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
           save();
           if (k === "pack" || k === "size" || k === "timed") {
@@ -821,7 +909,65 @@ window.addEventListener(
   },
   { passive: false },
 );
+let carrying = null;
+function canGrab() {
+  return (
+    !s.air &&
+    Math.hypot(s.v, s.side) < 0.55 &&
+    Math.hypot(
+      s.x - operator.feet.x,
+      s.z - operator.feet.z,
+      s.height - operator.feet.y,
+    ) < 1.58
+  );
+}
+function grab() {
+  if (!running || cfg.timed || lesson) return;
+  if (!carrying) {
+    if (!canGrab()) {
+      toast("Walk closer to the stopped vehicle");
+      return;
+    }
+    const angle = Math.atan2(s.x - operator.feet.x, s.z - operator.feet.z);
+    carrying = { dx: Math.sin(angle), dz: Math.cos(angle) };
+    cfg.cam = 5;
+    snap = true;
+    s.v = s.side = s.vy = s.pitch = s.roll = s.pr = s.rr = 0;
+    s.crash = null;
+    s.air = false;
+    s.tumble = 0;
+    s.landingAngle = null;
+    keys.clear();
+  } else {
+    if (
+      w.river &&
+      (w.boat ? w.river(s.x, s.z) > -0.2 : w.river(s.x, s.z) < 0.15)
+    ) {
+      toast(
+        w.boat
+          ? "Face the water at the bank to launch"
+          : "Move onto dry ground",
+      );
+      return;
+    }
+    if (!w.river && w.boat && Math.abs(s.z - w.gates[0].p.z - 4.1) < 1.2) {
+      toast("Move to the edge of the dock");
+      return;
+    }
+    const floor = ground(w, s.x, s.z, false);
+    const x = s.x,
+      z = s.z,
+      yaw = s.yaw;
+    s = { ...reset(w), x, z, yaw, height: floor, support: floor, low: s.low };
+    carrying = null;
+    clearTape();
+    keys.clear();
+    requireNeutral = true;
+    particles = [];
+  }
+}
 function rightVehicle() {
+  if (carrying) return;
   if (!cleared) practice = false;
   if (cfg.timed) restart();
   else {
@@ -839,6 +985,7 @@ function lowRange() {
   toast(s.low ? "Crawl range" : "Drive range");
 }
 function returnToStand() {
+  if (lesson) lesson.returned = true;
   const origin = operator.home ?? operator;
   operator = {
     ...origin,
@@ -879,6 +1026,15 @@ onkeydown = (e) => {
     return;
   }
   if (e.repeat) return;
+  if (pointers) {
+    if (e.code === "Escape") pointers.end();
+    else if (e.code === "Enter") pointers.advance();
+    return;
+  }
+  if (lesson && e.code === "Enter") {
+    lesson.advance();
+    return;
+  }
   if (e.code === "Escape") {
     running ? pause() : back();
     return;
@@ -890,6 +1046,7 @@ onkeydown = (e) => {
   )
     restart();
   if (!running && menu !== "Radio") return;
+  if (!audio && running) sound();
   keys.add(e.code);
   if (running && isWalking() && !useDriver() && cfg.cam !== 1) {
     cfg.cam = 5;
@@ -919,7 +1076,14 @@ onkeydown = (e) => {
       s.rescue = 0;
     }
     if (e.code === "KeyL") lowRange();
-    if (e.code === "KeyP" && !w.site && !cfg.boat && !cfg.timed && !w.indoor) {
+    if (
+      e.code === "KeyP" &&
+      !w.river &&
+      !w.site &&
+      !cfg.boat &&
+      !cfg.timed &&
+      !w.indoor
+    ) {
       restart();
       s.low = true;
       s.x = -22 * w.extent;
@@ -930,13 +1094,14 @@ onkeydown = (e) => {
       placeStand(w, operator);
     }
     if (e.code === "KeyF") rightVehicle();
-    if (e.code === "KeyO") {
+    if (!carrying && e.code === "KeyO") {
       cfg.cam = cfg.cam === 4 ? 5 : 4;
       snap = true;
       save();
     }
-    if (e.code === "KeyH") returnToStand();
-    if (e.code === "KeyV") moveStand();
+    if (e.code === "KeyE") grab();
+    if (e.code === "KeyH" && !carrying) returnToStand();
+    if (e.code === "KeyV" && !carrying) moveStand();
     if (e.code === "Digit0") zoom(0);
     if (
       e.code === "KeyG" &&
@@ -950,7 +1115,7 @@ onkeydown = (e) => {
       return;
     }
     if (e.code === "KeyR") restart();
-    if (e.code === "KeyC") {
+    if (!carrying && e.code === "KeyC") {
       cfg.cam = (cfg.cam + 1) % cams.length;
       save();
       snap = true;
@@ -973,7 +1138,7 @@ onkeyup = (e) => {
 };
 window.addEventListener("blur", () => {
   keys.clear();
-  pause();
+  if (!lesson) pause();
 });
 function syncDevice() {
   const was = current();
@@ -1051,7 +1216,7 @@ function hudUpdate() {
                 "Cross the rock trail",
                 "Jump a launch ramp",
               ][cfg.kind]);
-  $("hint").hidden = !!(s.started && !cfg.timed && !w.indoor);
+  $("hint").hidden = !!(s.started && !cfg.timed && !w.indoor && !w.meeting);
   $("hint").innerHTML = !s.started
     ? current()
       ? padMode
@@ -1129,7 +1294,7 @@ function hudUpdate() {
       (grade > 0 ? "+" : "") +
       grade +
       "%</small>" +
-      (cfg.timed
+      (cfg.timed || w.meeting
         ? "Gate " +
           s.next +
           " / " +
@@ -1143,6 +1308,24 @@ function hudUpdate() {
             : "G　Switch route"
           : w.site.label);
   }
+  if (w.river && !cfg.timed)
+    $("progress").innerHTML =
+      "<small>" +
+      names[w.layout] +
+      "</small>" +
+      (cfg.boat
+        ? w.spec.jet
+          ? "Jet drive"
+          : "Prop drive"
+        : materials[s.surface ?? 0]);
+  if (!cfg.timed && !lesson && (carrying || canGrab()))
+    feedback = carrying
+      ? padMode
+        ? "Right stick　Carry　 •　 RS　Set down"
+        : "WASD　Carry　 •　 E　Set down"
+      : padMode
+        ? "RS　Pick up"
+        : "E　Pick up";
   if (feedback) {
     $("hint").hidden = false;
     $("hint").textContent = feedback;
@@ -1168,7 +1351,7 @@ function hudUpdate() {
       : cfg.boat
         ? "C　Camera　 Scroll　Zoom　 V　Stand　 F　Recover　 R　Reset"
         : "L　Gear　 Q　Fine　 " +
-          (w.indoor || cfg.timed || w.site ? "" : "P　Trail　 ") +
+          (w.indoor || cfg.timed || w.site || w.river ? "" : "P　Trail　 ") +
           "C　View　 F　Recover　 R　Reset") +
     "</div>";
 
@@ -1224,12 +1407,40 @@ function hudUpdate() {
   );
   c.translate(240, 160);
   if (w.site) {
-    let [a, b, z1, z2] = w.site.bounds;
+    let [a, b, z1, z2] =
+      w.meeting && s.x > -27 && s.x < -6 && s.z > -1 && s.z < 14
+        ? [-27, -6, -1, 14]
+        : w.site.bounds;
     scale = Math.min(437 / (b - a), 289 / (z2 - z1));
     c.translate((-scale * (a + b)) / 2, (-scale * (z1 + z2)) / 2);
   }
   c.scale(scale, scale);
-  if (!cfg.timed && !w.indoor && !w.site) {
+  if (w.river) {
+    c.fillStyle = "#62744c";
+    c.fillRect(-90, -88, 180, 176);
+    c.fillStyle = c.strokeStyle = "#4194b5";
+    if (w.layout === 10) {
+      c.beginPath();
+      c.ellipse(0, 0, 56.25, 36, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = "#62744c";
+      for (const [x, z, r] of islands) {
+        c.beginPath();
+        c.arc(x, z, r, 0, Math.PI * 2);
+        c.fill();
+      }
+    } else {
+      c.beginPath();
+      for (let x = -48; x <= 48; x++) c.lineTo(x, channel(x));
+      c.lineWidth = 12;
+      c.stroke();
+      for (let [x, z, r] of pools) {
+        c.beginPath();
+        c.arc(x, z, r, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  } else if (!cfg.timed && !w.indoor && !w.site) {
     if (cfg.boat) {
       c.beginPath();
       c.ellipse(0, 0, 80 * w.extent, 73 * w.extent, 0, 0, 7);
@@ -1263,6 +1474,14 @@ function hudUpdate() {
       c.fillRect(-5, -23, 22, 46);
     }
   }
+  if (w.meeting) {
+    c.fillStyle = "#d24a40";
+    c.fillRect(-13.1, -1, 0.18, 11.4);
+    c.fillRect(-13.1, 12, 0.18, 4);
+    c.fillStyle = "#ffda9a";
+    c.fillRect(-13.18, 1.76, 0.84, 1.48);
+    c.fillRect(-19, 4.49, 1.3, 1);
+  }
   c.beginPath();
   for (let { p } of w.road) c.lineTo(p.x, p.z);
   c.closePath();
@@ -1274,11 +1493,12 @@ function hudUpdate() {
     c.arc(
       a.p.x,
       a.p.z,
-      (a === g && (cfg.timed || w.indoor) ? 6 : 2) / scale,
+      (a === g && (cfg.timed || w.indoor || w.meeting) ? 6 : 2) / scale,
       0,
       7,
     );
-    c.fillStyle = a === g && (cfg.timed || w.indoor) ? "#ff7228" : "#dee7ee";
+    c.fillStyle =
+      a === g && (cfg.timed || w.indoor || w.meeting) ? "#ff7228" : "#dee7ee";
     c.fill();
   }
   c.translate(s.x, s.z);
@@ -1333,14 +1553,14 @@ function draw(dt, input) {
   if (display && b) {
     // Open water, well clear of the free-drive launch ramps.
     pos.set(
-      -5 + (slot % 6),
+      w.river ? 0 : -5 + (slot % 6),
       unit * (0.008 + 0.002 * Math.sin(elapsed * 2)),
-      18 + (slot % 4),
+      w.layout === 10 ? 20 : w.river ? 0 : 18 + (slot % 4),
     );
   }
   time.value = b && running ? s.t : elapsed;
   w.chop.value = b ? (tune().chop ?? 20) * 0.01 : 0.2;
-  if (b && running && !s.air && !s.beach)
+  if (b && running && !s.air && !s.beach && !carrying)
     pos.y +=
       w.chop.value *
       0.035 *
@@ -1382,7 +1602,7 @@ function draw(dt, input) {
   }
   sun.position.copy(pos).add(new V(6, 9, 4));
   sun.target.position.copy(pos);
-  target.visible = !!(running && (cfg.timed || w.indoor));
+  target.visible = !!(running && (cfg.timed || w.indoor || w.meeting));
   target.position.copy(w.gates[s.next % w.gates.length].p);
   target.position.y =
     (w.indoor
@@ -1473,7 +1693,7 @@ function draw(dt, input) {
     w.platform.visible = running && !!operator.rise && cfg.cam === 4 && !review;
   if (w.pier) w.pier.visible = running && cfg.cam === 4;
   if (tour >= 0) {
-    fov = courseView(cfg.layout, tour, eye, look, elapsed);
+    fov = courseView(cfg.layout, tour, eye, look, elapsed, w.meeting);
   } else if (!running) {
     let offset = new V(
       0.76 + 0.04 * Math.sin(elapsed * 0.19),
@@ -1570,6 +1790,8 @@ function draw(dt, input) {
     eye.copy(shoulderEye);
     look.lerp(shoulderAim, 0.65);
   }
+  if (running && !b && w.river && cfg.cam === 0)
+    eye.y = Math.max(eye.y, land(eye.x, eye.z, w.river(eye.x, eye.z)) + 0.23);
   if (running && !b && (w.site || w.relief) && cfg.cam === 0) {
     const h = (x, z) => elevation(cfg.layout, x, z, w.extent);
     eye.y = Math.max(
@@ -1673,7 +1895,7 @@ function loop(now) {
     requestAnimationFrame(loop);
     return;
   }
-  let walking = running && isWalking(),
+  let walking = running && (isWalking() || !!carrying),
     input = read(walking);
   if (!cfg.boat && running && keys.has("KeyQ")) {
     if (
@@ -1694,10 +1916,18 @@ function loop(now) {
   inputs = input;
   if (menu === "Radio") meters(input);
   let pad = current();
-  if (pad?.mapping === "standard") {
+  const edge = (i) =>
+    pad?.mapping === "standard" && pad.buttons[i]?.pressed && !buttons[i];
+  if (pointers && pad?.mapping === "standard") {
+    if (edge(0) || edge(9)) pointers.advance();
+    else if (edge(1)) pointers.end();
+    buttons = pad.buttons.map((b) => b.pressed);
+  } else if (pad?.mapping === "standard") {
     let down = pad.buttons.map((o) => o.pressed),
       pressed = (i) => down[i] && !buttons[i];
-    if (menu === "Help") {
+    if (lesson && pressed(1)) lesson.end(true);
+    else if (lesson && pressed(9)) lesson.advance();
+    else if (menu === "Help") {
       if (pressed(0) || pressed(9)) nextGuide();
       else if (pressed(1)) closeGuide();
       else if (pressed(3)) openGuide(guidePage === 3 ? 0 : 3);
@@ -1715,7 +1945,8 @@ function loop(now) {
         restart();
       } else if (pressed(1)) show();
     } else if (!running && pressed(1) && menu !== "Drive") back();
-    else if (running && pressed(8)) returnToStand();
+    else if (running && pressed(11)) grab();
+    else if (running && pressed(8) && !carrying) returnToStand();
     else if (
       running &&
       pressed(15) &&
@@ -1730,7 +1961,7 @@ function loop(now) {
       if (running) pause();
       else if (menu === "Paused") play();
       else if (menu === "Drive" || menu === "Finish") restart();
-    } else if (running && pressed(3)) {
+    } else if (running && !carrying && pressed(3)) {
       cfg.cam = (cfg.cam + 1) % cams.length;
       save();
       snap = true;
@@ -1743,11 +1974,8 @@ function loop(now) {
       menu === "Drive" &&
       (pressed(14) || pressed(15))
     ) {
-      const n = tracks(cfg.layout).length;
-      cfg.trackPicks[trackId()] = (trackPick() + (pressed(15) ? 1 : n - 1)) % n;
-      save();
-      load();
-      show();
+      const n = routes().length;
+      changeTrack((routeIndex() + (pressed(15) ? 1 : n - 1)) % n);
     }
     buttons = down;
   }
@@ -1762,10 +1990,26 @@ function loop(now) {
       zoom(Math.exp(-dt * 1.45));
     let dx = walking ? Number(keys.has("KeyD")) - Number(keys.has("KeyA")) : 0,
       dy = walking ? Number(keys.has("KeyW")) - Number(keys.has("KeyS")) : 0;
-    if (pad?.mapping === "standard" && pad.buttons[5]?.pressed) {
+    if (
+      pad?.mapping === "standard" &&
+      (pad.buttons[5]?.pressed || (carrying && !dx && !dy))
+    ) {
       if (!useDriver() && cfg.cam !== 1) cfg.cam = 5;
       dx = Math.abs(pad.axes[2]) > 0.13 ? pad.axes[2] : 0;
       dy = Math.abs(pad.axes[3]) > 0.13 ? -pad.axes[3] : 0;
+    }
+    if (carrying) {
+      operator.walking = true;
+      operator.heading = Math.atan2(carrying.dx, carrying.dz);
+      moveDriver(operator, w, { x: 1e4, z: 1e4 }, dy, dx, dt, false);
+      s.x = operator.feet.x + carrying.dx * 1.08;
+      s.z = operator.feet.z + carrying.dz * 1.08;
+      s.height = operator.feet.y + 0.92;
+      s.yaw = Math.atan2(-carrying.dx, -carrying.dz);
+      hudUpdate();
+      draw(dt, [0, 0, false]);
+      requestAnimationFrame(loop);
+      return;
     }
     moveDriver(operator, w, s, dy, dx, dt, cfg.timed);
     if (operator.walking) {
@@ -1779,6 +2023,11 @@ function loop(now) {
         $("hint").hidden = false;
         $("hint").textContent = "Return throttle to neutral";
       }
+    }
+    if (lesson) {
+      // Beginner throttle limit keeps the first turns within sight of the stand.
+      input[1] = Math.min(0.31, input[1]);
+      if (s.v > 4.3 && input[1] > 0) input[1] = 0;
     }
     acc += dt;
     while (acc >= 1 / 120) {
@@ -1812,6 +2061,19 @@ function loop(now) {
       nextHud = now + 32;
     }
   }
+  if (lesson && running) {
+    $("hint").hidden = true;
+    lesson.update(
+      s,
+      pad,
+      keys,
+      input,
+      operator,
+      cfg.cam,
+      cfg.zoom[cfg.cam],
+      null,
+    );
+  }
   draw(dt, input);
   requestAnimationFrame(loop);
 }
@@ -1820,5 +2082,6 @@ load();
 connect(defaultDevice());
 show();
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) visit(0);
-else if (!localStorage.getItem("guide28")) openGuide();
+else if (shortcut === "willow" || shortcut === "keys") restart();
+else if (!localStorage.getItem("inCarGuide")) beginDrive();
 requestAnimationFrame(loop);

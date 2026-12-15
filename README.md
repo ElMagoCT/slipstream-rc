@@ -2,15 +2,23 @@
 
 [Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip)
 
-Choose from nine land courses and four lake circuits. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
+Pick a map, then select a route. Willow Run and Juniper Keys share the same terrain between cars and boats. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
 
 ## Brophy RC Club
 
 [Front Lawn](https://elmagoct.github.io/slipstream-rc/?course=brophy) and [Chapel Garden](https://elmagoct.github.io/slipstream-rc/?course=chapel) open with the MT14R selected. Use the arrows to look around, then choose **Drive MT14R**. Both routes occupy the same playable area. In Free drive you can drive between them or press **G** to restart at the other route.
 
+[Club meeting · Dec 9](https://elmagoct.github.io/slipstream-rc/?course=meeting) opens a 20-gate recreation of the club run. Select **Brophy Campus** and **Lawn · Club meeting · Dec 9**. Leave the sidewalk at the green discs, round the tree by the blue foam and pass the concrete base. Follow the orange discs toward the pink markers. Exit through the gap in the red curb, turn along the asphalt and line up with the wooden board for the return. Use Explore to preview four angles. The distances and turns between visible landmarks are estimated from handheld footage.
+
 The front lawn has 26 gates, a shallow bank, a palm-lined path and a paved drive. The 20-gate garden route passes through the arcade and around the fountain. Watch the surface and grade indicator as you move between grass, pavers and asphalt.
 
-This is an unofficial interpretation of the outdoor spaces. [Google Earth](https://earth.google.com/web/search/Brophy+College+Preparatory,+Phoenix,+AZ/) and [Google Maps](https://www.google.com/maps/search/Brophy+College+Preparatory+Phoenix+Arizona/) were visual references for the layout. [Brophy’s campus description](https://www.brophyprep.org/our-campus) informed the architecture and tower height. The scenery uses original game geometry. Planting, distances and slopes are approximate. The course markers are fictional.
+This is an unofficial interpretation of the outdoor spaces. [Google Earth](https://earth.google.com/web/search/Brophy+College+Preparatory,+Phoenix,+AZ/) and [Google Maps](https://www.google.com/maps/search/Brophy+College+Preparatory+Phoenix+Arizona/) were visual references for the layout. [Brophy’s campus description](https://www.brophyprep.org/our-campus) informed the architecture and tower height. The scenery uses original game geometry. Planting, distances and slopes are approximate. Most layouts are original practice courses. The Dec 9 layout approximates the club markers.
+
+## River practice
+
+[Willow Run](https://elmagoct.github.io/slipstream-rc/?course=willow) opens the Swift Jet 32 at the middle pond. The narrow channels have a current. [Juniper Keys](https://elmagoct.github.io/slipstream-rc/?course=keys) opens the Rapids Jet 51 in a lagoon with three islands. Both are fictional jet boats. The steering response depends on pump thrust, so coasting gives much less turning authority. Model references include [jet drive steering](https://www.swellrc.com/best-rc-jet-boat/) and [Pro Boat jet handling notes](https://www.rc4max.com/upload/PRB08031T1_PRB08031-Manual-EN.95580.pdf#page=8).
+
+Switch to a car to run the shoreline routes on the same maps. Check the surface name in free drive and compare how far the truck coasts on gravel, packed trail, grass and soft sand. In free drive, walk within about 1.5 m of the stopped vehicle and press **E** or the right stick to pick it up. Use WASD or the right stick to carry it, then press the same button again to put it down. Stand by the waterline when launching a boat.
 
 ## More terrain
 
@@ -20,11 +28,11 @@ On Windows, extract the whole ZIP and run **Slipstream RC.exe** from its folder.
 
 ## First session
 
-Open **? → Quick tour** to replay the welcome guide. **? → Controls** shows keyboard and Xbox mappings. For a standard controller, focus the game in Chrome and press a button, then check the two live meters in **Radio**. If you previously selected Keyboard, choose your controller in the device list.
+The first session opens in the simulator. Press WASD or move a controller stick or trigger to choose your controls. Follow the driving lessons, then the highlighted setup controls. Open **? → Driving school** to replay the tour. **? → Controls** shows keyboard and Xbox mappings. For a standard controller, focus the game in Chrome and press a button, then check the two live meters in **Radio**. If you previously selected Keyboard, choose your controller in the device list.
 
-Use the arrows beside the vehicle name or the controller bumpers to browse. The name opens the full list. Each of the 36 entries has a fixed scale or hull length. Sport and XR are fictional training models covering 2S/3S and 4S/6S at each scale. These combinations are simulation scenarios only. Battery choices and best times are remembered by model and setup.
+Use the arrows beside the vehicle name or the controller bumpers to browse. The name opens the full list. Each of the 38 entries has a fixed scale or hull length. Sport and XR are fictional training models covering 2S/3S and 4S/6S at each scale. These combinations are simulation scenarios only. Battery choices and best times are remembered by model and setup.
 
-Choose a **Map** and then a **Track**. Full circuit retains the original route. Reverse changes the direction and gate order. Each map also has a shorter route. Both Brophy locations offer **Campus link**, which passes through both areas with a different start at each. Lawn slalom is an original practice course. Select Time trial to see sector boards on land. Use the D-pad left and right to change tracks on the home screen.
+Choose a **Map** and then a **Track**. Full circuit retains the original route. Reverse changes the direction and gate order. Each map also has a shorter route. Both starting areas under Brophy Campus offer **Campus link**, which passes through both areas with a different start at each. Lawn slalom is an original practice course. Select Time trial to see sector boards on land. Use the D-pad left and right to change tracks on the home screen.
 
 In Crawl Hall, approach the center of the rock lane first. The outer lines add larger boulders with steep faces. In the outdoor parks, the taller rock clusters are on both flanks of the dirt trail. Ease off when the slip meter climbs. A tumble can end on the wheels, so wait for the vehicle to settle before using recovery.
 
@@ -41,6 +49,7 @@ Start with a 2S buggy on the stand. Drive away, turn and bring it back. Switch t
 | Brake, release and press again for reverse | S or down arrow | Left trigger twice |
 | Low gear | L | Left bumper |
 | Walk | Shift + WASD | Hold RB and move the right stick |
+| Pick up or put down a vehicle | E | Press the right stick |
 | Shoulder or eye level | O | Cycle with Y |
 | Fine throttle and steering | Hold Q | Use proportional input |
 | Start outdoor rock trail in Free drive | P | |
@@ -123,7 +132,7 @@ Select joystick mode on the radio, focus the game and press a controller button.
 
 ## Development
 
-Run **npm run measure** for the reference performance table and response checks across 63 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
+Run **npm run measure** for the reference performance table and response checks across 65 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
 
 Use Node.js 24 and npm on Windows. Run **npm ci**, then **npm start**. Use **npm test** for motion checks and a desktop smoke test with simulated radio input. **npm run package** builds the Windows folder. **npm run build** refreshes the browser bundle under docs for GitHub Pages.
 

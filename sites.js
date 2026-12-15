@@ -1,3 +1,4 @@
+import { meetingSurface } from "./meeting";
 const clamp = (n) => Math.max(0, Math.min(1, n));
 const smooth = (n) => {
   let a = clamp(n);
@@ -202,6 +203,7 @@ export function campusSurface(x, z) {
   return 0;
 }
 export function siteSurface(w, x, z) {
+  if (w.meeting) return meetingSurface(x, z, campusSurface(x, z));
   return w.layout === 8
     ? 2
     : w.layout === 7

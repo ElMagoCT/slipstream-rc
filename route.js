@@ -1,8 +1,12 @@
+import { courseRiver, bank, lagoon, keysRoute } from "./river";
+import { meetingPath } from "./meeting";
 import { sites } from "./sites";
 import * as T from "three";
 import { route } from "./courses";
 const V = T.Vector3;
 export function tracks(layout) {
+  if (layout === 10) return ["Island eight", "Reverse", "East keys"];
+  if (layout === 9) return ["Three ponds", "Reverse", "East bend"];
   return [
     "Full circuit",
     "Reverse",
@@ -18,6 +22,7 @@ export function tracks(layout) {
       "Outer loop",
     ][layout],
     ...([5, 6].includes(layout) ? ["Campus link"] : []),
+    ...(layout === 5 ? ["Club meeting · Dec 9"] : []),
   ];
 }
 function shortCourse(layout, coords) {
@@ -153,8 +158,11 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
                 [-17, -4],
                 [-14, 6],
               ];
+  const river = layout === 9 ? bank : layout === 10 ? lagoon : null;
+  if (river)
+    coords = (layout === 10 ? keysRoute : courseRiver)(boat, track === 2);
   if (track === 1) coords = [coords[0], ...coords.slice(1).reverse()];
-  if (track === 2) coords = shortCourse(layout, coords);
+  if (track === 2 && !river) coords = shortCourse(layout, coords);
   if (track === 3) {
     const path = [
       [-46, 2],
@@ -171,13 +179,15 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     const pivot = layout === 6 ? 3 : 0;
     coords = path.slice(pivot).concat(path.slice(0, pivot));
   }
+  const meeting = layout === 5 && track === 4;
+  if (meeting) coords = meetingPath;
   let curve = new T.CatmullRomCurve3(
       coords.map(
         ([x, z]) =>
           new V(
-            (indoor || site ? 1 : 3 * extent) * x,
+            (indoor || site || river ? 1 : 3 * extent) * x,
             0,
-            (indoor || site ? 1 : 3 * extent) * z,
+            (indoor || site || river ? 1 : 3 * extent) * z,
           ),
       ),
       true,
@@ -203,6 +213,14 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     N = 36;
     width = 1.12;
   }
+  if (meeting) {
+    N = 20;
+    width = 0.72;
+  }
+  if (river) {
+    N = track === 2 ? 23 : 38;
+    width = boat ? 1.83 : 2.45;
+  }
   function at(t) {
     let p = curve.getPointAt(t),
       d = curve.getTangentAt(t);
@@ -222,5 +240,5 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
         a: Math.atan2(-d.x, -d.z),
       };
     });
-  return { curve, gates, road, width };
+  return { curve, gates, road, width, meeting, river };
 }

@@ -1,3 +1,5 @@
+import { addProps } from "./meeting";
+import { ground } from "./terrain";
 import { sites, siteObjects, elevation } from "./sites";
 import { spec, trail } from "./terrain";
 import { vehicle } from "./vehicles";
@@ -7,12 +9,15 @@ import { stoneField, indoorFloor } from "./courses";
 function test(layout, k, real, track = 0) {
   let boat = k === 3,
     indoor = layout === 4,
-    extent = sites[layout]?.extent || [1, 1, 1.75, 2.4, 1][layout],
+    extent =
+      layout >= 9
+        ? 1.28
+        : sites[layout]?.extent || [1, 1, 1.75, 2.4, 1][layout],
     w = {
       ...courseData(boat, layout, extent, indoor, track),
       site: sites[layout],
       objects: siteObjects(layout),
-      relief: !sites[layout] && !boat && !indoor,
+      relief: layout < 9 && !sites[layout] && !boat && !indoor,
       layout,
       boat,
       extent,
@@ -20,11 +25,16 @@ function test(layout, k, real, track = 0) {
       jumps: [],
       spec: boat ? spec(k, 1, 1) : vehicle(spec(k, 1, 1), real),
     };
+  if (w.meeting) addProps(w.objects);
   if (indoor) w.stones = stoneField(true, 4, indoorFloor);
   if (!boat) {
-    const levels = w.road.map((a) => elevation(layout, a.p.x, a.p.z, extent));
+    const levels = w.road.map((a) =>
+      w.river || w.meeting
+        ? ground(w, a.p.x, a.p.z, true)
+        : elevation(layout, a.p.x, a.p.z, extent),
+    );
     const range = Math.max(...levels) - Math.min(...levels);
-    if (!indoor && layout !== 6 && range < 0.25)
+    if (!indoor && layout !== 6 && range < (w.meeting ? 0.1 : 0.25))
       throw Error("Course missing grade");
     if (!indoor) console.log("Elevation span", layout, range.toFixed(2), "m");
   }
@@ -66,17 +76,23 @@ function test(layout, k, real, track = 0) {
           1,
           Math.max(
             0,
-            ((downhill
-              ? 2.8
-              : layout === 5 && track === 2
-                ? 4
-                : layout === 6
-                  ? 3.4
-                  : layout >= 7
-                    ? 5
-                    : boat
-                      ? 6
-                      : 7) -
+            ((w.river
+              ? boat
+                ? 3.8
+                : 4.5
+              : w.meeting
+                ? 2.3
+                : downhill
+                  ? 2.8
+                  : layout === 5 && track === 2
+                    ? 4
+                    : layout === 6
+                      ? 3.4
+                      : layout >= 7
+                        ? 5
+                        : boat
+                          ? 6
+                          : 7) -
               s.v) *
               1.4,
           ),
@@ -124,6 +140,12 @@ for (let k = 0; k <= 2; k++) for (let r of [true, false]) test(4, k, r);
 for (let n = 5; n <= 8; n++) test(n, 0, true);
 
 if (process.argv.includes("--tracks")) {
+  test(5, 0, true, 4);
+  for (let layout of [9, 10])
+    for (let j = 0; j < 3; j++) {
+      test(layout, 0, true, j);
+      test(layout, 3, false, j);
+    }
   for (const track of [1, 2]) {
     for (let i = 0; i < 9; i++) {
       test(i, 0, true, track);

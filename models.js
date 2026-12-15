@@ -346,7 +346,7 @@ export function model(boat, color, k, hull = {}) {
       rod(dark, [s * 0.154, 0.079, 0.06], [s * 0.151, 0.057, 0.43], 0.004);
       rod(paint, [s * 0.094, 0.097, 0.045], [s * 0.094, 0.066, 0.429], 0.015);
       box(dark, s * 0.085, 0.037, 0.438, 0.053, 0.067, 0.038, 0.009);
-      box(steel, s * 0.085, 0.002, 0.467, 0.007, 0.111, 0.039);
+      if (!hull.jet) box(steel, s * 0.085, 0.002, 0.467, 0.007, 0.111, 0.039);
       for (let j = 0; j < 3; j++)
         box(
           dark,
@@ -358,7 +358,22 @@ export function model(boat, color, k, hull = {}) {
           0.01,
         );
     }
-    if (hull.shape === "sport") {
+    if (hull.jet) {
+      part(
+        new T.CylinderGeometry(0.037, 0.045, 0.093, 16),
+        dark,
+        0,
+        0.022,
+        0.462,
+      ).rotation.x = Math.PI / 2;
+      part(new T.TorusGeometry(0.038, 0.005, 6, 18), steel, 0, 0.022, 0.509);
+      for (let d of [-1, 1]) {
+        rod(dark, [d * 0.109, 0.084, 0.12], [d * 0.091, 0.21, 0.115], 0.009);
+        rod(dark, [d * 0.091, 0.21, 0.115], [d * 0.1, 0.082, 0.285], 0.009);
+      }
+      box(paint, 0, 0.21, 0.115, 0.21, 0.018, 0.035);
+      box(dark, 0, 0.077, 0.36, 0.18, 0.019, 0.13);
+    } else if (hull.shape === "sport") {
       for (let d of [-1, 1]) {
         rod(light, [d * 0.123, 0.083, -0.21], [d * 0.152, 0.076, 0.066], 0.004);
         rod(light, [d * 0.152, 0.076, 0.066], [d * 0.15, 0.057, 0.414], 0.004);

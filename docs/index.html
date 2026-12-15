@@ -685,6 +685,19 @@
 .mapping>div{display:flex;justify-content:space-between;padding:9px 6px;border-bottom:1px solid #ffffff24}
 .mapping b{color:#87e7ef}
 @media(max-width:700px){#home h1{max-width:90vw}.picker select{font-size:14px}.packRow{flex-wrap:wrap}}
+
+#lesson{position:fixed;z-index:11;right:2.2vw;top:19vh;width:min(298px,32vw);border-radius:14px;background:#0b1824f2;box-shadow:0 8px 32px #02091044;border:1px solid #acd9eb44;padding:16px;color:white;pointer-events:auto}
+#lesson[hidden]{display:none}
+#lesson small{font-size:11px;color:#8edbd7;letter-spacing:.14em}
+#lesson strong{font-size:25px;display:block;line-height:1.08;margin-top:8px}
+#lesson p{font-size:14px;line-height:1.4;margin:9px 0;color:#e1ecf1}
+#lesson button{font-size:13px;padding:6px 10px}
+#lesson #guideNext{background:#16625e}
+.keycaps{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.keycaps kbd{background:#f5f8ff;color:#0e2438;box-shadow:0 3px #88a2b8;border-radius:6px;padding:6px 10px;font:bold 15px Arial}
+.keycaps kbd.padKey{border-radius:20px;background:#233a42;box-shadow:0 3px #0a101a;color:#aff7c8;border:1px solid #aff7c8}
+.lessonFocus{outline:3px solid #65eee0!important;outline-offset:4px;box-shadow:0 0 22px #65eee070!important}
+@media(max-width:760px){#lesson{width: min(330px,90vw);top:10px;right:5vw;padding:10px}#lesson strong{font-size:20px}#lesson p{font-size:12px}.keycaps{margin-top:6px}}
 </style>
   <body>
     <div id="hud" hidden>
@@ -712,6 +725,6 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js?v=2.8.1"></script>
+    <script src="bundle.js?v=2.9.0"></script>
   </body>
 </html>

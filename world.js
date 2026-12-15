@@ -1,3 +1,4 @@
+import { riverScene } from "./river";
 import { showroom } from "./showcase";
 import { makeDriver, dock } from "./driver";
 import { sites, elevation } from "./sites";
@@ -52,15 +53,41 @@ export function resize(res) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * res);
   renderer.setSize(innerWidth, innerHeight);
 }
+// Crossfade rotated texture samples using slow, non-aligned phase changes.
+function weathered(params) {
+  const mat = new T.MeshStandardMaterial(params);
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+    vec2 coordA=vMapUv;
+    vec2 coordB=mat2(.74,.67,-.67,.74)*coordA*1.37;
+    float weight=.49+.25*sin(coordB.x*2.9)+.23*cos(coordA.y*3.14+sin(coordA.x));
+    diffuseColor*=mix(texture2D(map,coordA+.073*sin(coordB)),texture2D(map,coordB+.11*cos(coordA)),weight);
+  `,
+    );
+  };
+  return mat;
+}
 export function build(boat, layout, color, spec, track = 0) {
   const site = sites[layout],
     indoor = layout === 4,
-    extent = site?.extent || [1, 1, 1.75, 2.4, 1][layout];
-  const relief = !indoor && !site && !boat;
+    extent = layout >= 9 ? 1.28 : site?.extent || [1, 1, 1.75, 2.4, 1][layout];
+  const relief = !indoor && !site && !boat && layout < 9;
   let ramps = new T.Group(),
     jumps = [];
   let scene = new T.Scene(),
-    [sky, light] = skyFor(site ? site.sky : indoor ? 0 : layout);
+    [sky, light] = skyFor(
+      layout === 10
+        ? 1
+        : layout === 9
+          ? 3
+          : site
+            ? site.sky
+            : indoor
+              ? 0
+              : layout,
+    );
   scene.environment = light;
   let globe = new T.Mesh(
     new T.SphereGeometry(450, 128, 64),
@@ -109,16 +136,16 @@ export function build(boat, layout, color, spec, track = 0) {
   });
   ghost.root.visible = false;
   const avatar = makeDriver(scene);
-  const { curve, road, gates, width } = courseData(
+  const { curve, road, gates, width, meeting, river } = courseData(
     boat,
     layout,
     extent,
     indoor,
     track,
   );
-  const pier = boat ? dock(scene, gates[0].p) : null;
+  const pier = boat && !river ? dock(scene, gates[0].p) : null;
   let stones =
-    boat || site
+    river || boat || site
       ? null
       : stoneField(
           indoor,
@@ -184,16 +211,23 @@ export function build(boat, layout, color, spec, track = 0) {
     surface.material.uniforms.time = time;
     surface.material.uniforms.chop = chop;
     surface.rotation.x = -Math.PI / 2;
-    surface.position.set(boat ? 0 : 160 * extent, boat ? 0 : -0.12, 0);
+    surface.position.set(
+      boat || river ? 0 : 160 * extent,
+      boat || river ? 0 : -0.12,
+      0,
+    );
     scene.add(surface);
   }
   let objects = [];
-  if (site) {
+  if (river) {
+    riverScene(scene, grass, gravel, gates, width, boat, river);
+    scene.fog.density = 0.012;
+  } else if (site) {
     grass.repeat.set(1, 1);
     objects = buildScenery(
       scene,
       layout,
-      { gates, road, width },
+      { gates, road, width, meeting },
       gravel,
       grass,
     );
@@ -221,7 +255,7 @@ export function build(boat, layout, color, spec, track = 0) {
     if (!boat) {
       let ground = mesh(
         new T.PlaneGeometry(166 * extent, 206 * extent, 320, 396),
-        new T.MeshStandardMaterial({ map: grass, color: 0xb0a66b }),
+        weathered({ map: grass, color: 0xb0a66b }),
         scene,
       );
       ground.geometry.rotateX(-Math.PI / 2);
@@ -288,7 +322,7 @@ export function build(boat, layout, color, spec, track = 0) {
       geo.computeVertexNormals();
       mesh(
         geo,
-        new T.MeshStandardMaterial({
+        weathered({
           map: gravel,
           color: 0xe6bd99,
           side: T.DoubleSide,
@@ -410,6 +444,8 @@ export function build(boat, layout, color, spec, track = 0) {
     width,
     target,
     dust,
+    river,
+    meeting,
     preview,
     dispose,
   };

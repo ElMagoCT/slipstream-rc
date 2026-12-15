@@ -1,3 +1,4 @@
+import { meetingViews } from "./meeting";
 import { elevation } from "./sites";
 export const views = {
   5: [
@@ -25,8 +26,8 @@ export const views = {
     ["Top deck", [30, 1.65, -14], [10, 1.1, -16]],
   ],
 };
-export function courseView(layout, i, eye, look, elapsed) {
-  let [, from, to] = views[layout][i];
+export function courseView(layout, i, eye, look, elapsed, meeting = false) {
+  let [, from, to] = (meeting ? meetingViews : views[layout])[i];
   eye.set(...from);
   look.set(...to);
   if (layout >= 7) {

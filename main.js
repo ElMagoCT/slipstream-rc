@@ -1,0 +1,939 @@
+import { spec, types, sizes, packs } from "./terrain";
+import { recover } from "./sim";
+import pace from "./pace.json";
+import * as T from "three";
+import { renderer, camera, build, resize } from "./world";
+import { reset, step, mix, clamp } from "./sim";
+import { keys, read, pads, connect, current, radio, meters } from "./radio";
+const $ = (id) => document.getElementById(id),
+  ui = $("ui"),
+  hud = $("hud"),
+  V = T.Vector3;
+let stock = () => ({
+  power: 100,
+  lock: 82,
+  grip: 100,
+  brake: 88,
+  color: "#ff5117",
+});
+let cfg = {
+  boat: 0,
+  layout: 0,
+  timed: 0,
+  kind: 0,
+  size: 1,
+  pack: 1,
+  zoom: [1, 1, 1, 1],
+  setups: {},
+  tracking: 72,
+  cam: 0,
+  res: 100,
+  volume: 24,
+  fov: 59,
+  rival: 1,
+  tunes: [stock(), { ...stock(), color: "#00bcea" }],
+  ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
+};
+cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
+const variant = () => [cfg.kind, cfg.size, cfg.pack].join("-"),
+  profile = () => spec(cfg.kind, cfg.size, cfg.pack);
+let practice = false,
+  drillTime = 0,
+  cleared = false,
+  inputs = [0, 0];
+function coach() {
+  const b = cfg.boat,
+    k = cfg.kind;
+  let clean = !s.crash && !s.beach;
+  let achieved =
+    k === 0 && cfg.pack === 0
+      ? s.v >= 7.23 && Math.abs(s.side) < 0.6
+      : k === 0
+        ? s.stunt > 0.2
+        : k === 1
+          ? s.v >= 7.23 && Math.abs(s.side) < 0.6
+          : k === 2
+            ? s.x > 18 && Math.abs(s.z) < 3
+            : s.hang > 0.125;
+  if (achieved && clean) practice = true;
+  if (
+    practice &&
+    clean &&
+    !s.air &&
+    Math.abs(s.pitch) < 0.11 &&
+    Math.abs(s.roll) < 0.12 &&
+    Math.abs(s.v) < 0.3 &&
+    Math.abs(s.side) < 0.2 &&
+    !cleared
+  ) {
+    cleared = true;
+    toast("Drill complete　 •　 " + s.t.toFixed(2) + " s");
+  }
+}
+let stand = new V(0, 2.1, 15);
+const save = () => localStorage.setItem("slipSettings", JSON.stringify(cfg)),
+  tune = () =>
+    (cfg.setups[variant()] ??= {
+      ...stock(),
+      color: ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
+    }),
+  bestKey = () => "pb5-" + variant() + "-" + cfg.layout;
+let orbit = 0,
+  dragX = null;
+ui.addEventListener("pointerdown", (e) => {
+  if (menu === "Garage" && e.target === ui) {
+    dragX = e.clientX;
+    ui.setPointerCapture(e.pointerId);
+  }
+});
+ui.addEventListener("pointermove", (e) => {
+  if (dragX !== null) {
+    orbit += (e.clientX - dragX) * 0.009;
+    dragX = e.clientX;
+  }
+});
+ui.addEventListener("lostpointercapture", () => (dragX = null));
+let w,
+  s,
+  menu = "Drive",
+  running = false,
+  active = false,
+  best,
+  record = false,
+  elapsed = 0,
+  acc = 0,
+  snap = true,
+  particles = [],
+  audio,
+  gain,
+  osc,
+  filter,
+  noiseGain,
+  toastId;
+let names = ["Alpine Park", "Amber Cove", "Alpine Park", "Amber Cove"],
+  cams = ["Chase", "Driver stand", "Onboard", "Overhead"],
+  course = () => names[2 * cfg.boat + cfg.layout];
+let fmt = (t) =>
+  t == null
+    ? "—"
+    : String(Math.floor(t / 60)).padStart(2, "0") +
+      ":" +
+      (t % 60).toFixed(3).padStart(6, "0");
+function rival() {
+  return cfg.rival === 0
+    ? null
+    : cfg.rival === 1 && best?.trace.length
+      ? best
+      : pace[cfg.boat * 2 + cfg.layout];
+}
+function load() {
+  w?.dispose();
+  w = build(cfg.boat, cfg.layout, tune().color, profile());
+  best = JSON.parse(localStorage.getItem(bestKey()) || "null");
+  restart(false);
+}
+function restart(go = true) {
+  practice = false;
+  cleared = false;
+  s = reset(w);
+  stand.set(0, 2.1, 15);
+  if (!cfg.timed && cfg.kind === 2) {
+    s.x = -22;
+    s.z = 0;
+    s.yaw = -Math.PI / 2;
+    stand.set(-17, 1.8, 4);
+  }
+  particles = [];
+  w.dust.count = 0;
+  record = false;
+  active = go;
+  acc = 0;
+  if (go) play();
+}
+function toast(str) {
+  clearTimeout(toastId);
+  $("msg").textContent = str;
+  $("msg").hidden = false;
+  toastId = setTimeout(() => ($("msg").hidden = true), 2700);
+}
+function sound() {
+  if (audio) {
+    audio.resume();
+    return;
+  }
+  audio = new AudioContext();
+  gain = audio.createGain();
+  gain.gain.value = 0;
+  gain.connect(audio.destination);
+  osc = audio.createOscillator();
+  osc.type = "triangle";
+  osc.connect(gain);
+  osc.start();
+  let buf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate),
+    arr = buf.getChannelData(0);
+  for (let i = 0; i < arr.length; i++) arr[i] = Math.random() * 2 - 1;
+  let src = audio.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  filter = audio.createBiquadFilter();
+  noiseGain = audio.createGain();
+  src.connect(filter).connect(noiseGain).connect(gain);
+  src.start();
+}
+let requireNeutral = false,
+  buttons = [];
+function play() {
+  requireNeutral = !!current() && Math.abs(read()[1]) > 0.1;
+  sound();
+  running = active = true;
+  ui.hidden = true;
+  hud.hidden = false;
+  snap = true;
+  menu = "";
+  keys.clear();
+  last = performance.now();
+  $("course").textContent = course();
+}
+function pause() {
+  if (!running) return;
+  running = false;
+  keys.clear();
+  show("Paused");
+}
+$("pause").onclick = pause;
+const btn = (id, title, on = false, cls = "") =>
+  '<button id="' +
+  id +
+  '" class="' +
+  cls +
+  (on ? " active" : "") +
+  '">' +
+  title +
+  "</button>";
+const tag = (t) => "<small class=tag>" + t + "</small>";
+const set = (id, fn) => {
+  if ($(id)) $(id).onclick = fn;
+};
+const options = (k, list) =>
+  "<div class=options>" +
+  list.map((n, i) => btn(k + i, n, cfg[k] === i)).join("") +
+  "</div>";
+const slider = (obj, id, n, a, b, unit = "%") =>
+  "<label>" +
+  n +
+  '<input type=range id="' +
+  id +
+  '" min="' +
+  a +
+  '" max="' +
+  b +
+  '" value="' +
+  obj[id] +
+  '"><output>' +
+  obj[id] +
+  unit +
+  "</output></label>";
+function show(page = "Drive") {
+  $("hudKeys").textContent =
+    current()?.mapping === "standard"
+      ? "X　Restart　　 Y　Camera　　 Menu　Pause"
+      : "R　Restart　　 C　Camera　　 Esc　Menu";
+  menu = page;
+  ui.hidden = false;
+  hud.hidden = true;
+  running = false;
+  snap = true;
+  keys.clear();
+  let b = cfg.boat,
+    t = tune(),
+    home = page === "Drive",
+    panel = "",
+    tabs = [active ? "Paused" : "Drive", "Garage", "Radio", "Settings"];
+  if (home)
+    panel =
+      "<div id=home><div>" +
+      tag(
+        [
+          "4WD • Trophy truck",
+          "4WD • Low buggy",
+          "4WD • Rock crawler",
+          "Marine • Deep V",
+        ][cfg.kind] +
+          "　 /　 " +
+          (b ? [47, 75, 99][cfg.size] + " cm" : sizes[cfg.size]) +
+          "　 /　 " +
+          profile().mass.toFixed(2) +
+          " kg",
+      ) +
+      "<h1>" +
+      types[cfg.kind] +
+      " <em>" +
+      packs[cfg.pack] +
+      "S</em></h1>" +
+      options("kind", ["Truck", "Buggy", "Crawler", "Boat"]) +
+      "<div class=buildrow>" +
+      options("size", b ? ["47 cm", "75 cm", "99 cm"] : sizes) +
+      options(
+        "pack",
+        packs.map((n) => n + "S"),
+      ) +
+      "</div>" +
+      "</div><div><div class=row>" +
+      [0, 1]
+        .map((i) =>
+          btn(
+            "layout" + i,
+            "<small>" +
+              (i ? "Sunrise" : "Daylight") +
+              " • " +
+              (b ? "Lake" : "Trails") +
+              "</small>" +
+              names[b * 2 + i],
+            cfg.layout === i,
+            "tile",
+          ),
+        )
+        .join("") +
+      "</div></div>" +
+      options("timed", ["Free drive", "Time trial"]) +
+      "<div class=row>" +
+      btn("go", (b ? "Launch" : "Drive") + "　 →", false, "cta") +
+      (location.hostname === "elmagoct.github.io"
+        ? '<a class=download href="https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip">↓　Windows ZIP</a>'
+        : "") +
+      "</div>" +
+      "</div>";
+  else {
+    if (page === "Garage")
+      panel =
+        tag(types[cfg.kind] + "　 " + packs[cfg.pack] + "S") +
+        "<h2>Vehicle setup</h2><p>Drag the vehicle to rotate. Each setup saves automatically.</p><div class=row>" +
+        ["#ff5117", "#00bcea", "#f6efdc", "#99ef26", "#9265ff", "#252d38"]
+          .map(
+            (c, i) =>
+              '<button aria-label="Paint ' +
+              c +
+              '" data-paint="' +
+              c +
+              '" style="background:' +
+              c +
+              ";height:36px;border:3px solid " +
+              (c === t.color ? "white" : "transparent") +
+              '"></button>',
+          )
+          .join("") +
+        "</div><hr>" +
+        slider(t, "power", "Motor power", 30, 135) +
+        slider(t, "lock", b ? "Rudder travel" : "Steering lock", 30, 125) +
+        slider(t, "grip", b ? "Hull tracking" : "Tire grip", 45, 150) +
+        slider(t, "brake", "Braking force", 30, 125) +
+        btn("stock", "Reset setup");
+    if (page === "Radio") panel = "<h2>Radio setup</h2><div id=radio></div>";
+    if (page === "Settings")
+      panel =
+        "<h2>Settings</h2><p>Default camera</p>" +
+        options("cam", cams) +
+        slider(cfg, "fov", "Field of view", 40, 95, "°") +
+        slider(cfg, "tracking", "Chase response", 20, 100) +
+        slider(cfg, "res", "Render scale", 50, 130) +
+        slider(cfg, "volume", "Motor & surface", 0, 100) +
+        "<p>Time trial ghost</p>" +
+        options("rival", ["Off", "Best lap", "Pace driver"]) +
+        "<p>Best lap uses the pace driver until you set a time.</p><hr>" +
+        btn("full", "Toggle fullscreen");
+    if (page === "Paused" || page === "Finish")
+      panel =
+        tag(course() + "　 /　 " + (cfg.timed ? "Time trial" : "Free drive")) +
+        "<h1>" +
+        (s.finish ? (record ? "New best" : "Finish") : "Paused") +
+        "</h1><p>Time　" +
+        fmt(s.t) +
+        "　　 Best　" +
+        fmt(best?.t) +
+        "</p>" +
+        (s.finish
+          ? "<p>Pace driver　 " +
+            fmt(pace[cfg.boat * 2 + cfg.layout].t) +
+            "　 " +
+            (s.t < pace[cfg.boat * 2 + cfg.layout].t
+              ? "Beaten by "
+              : "Behind by ") +
+            Math.abs(s.t - pace[cfg.boat * 2 + cfg.layout].t).toFixed(3) +
+            " s</p>"
+          : btn("resume", "Resume　 →", false, "cta")) +
+        "<p></p><div class=row>" +
+        btn("go", s.finish ? "Run again" : "Restart") +
+        btn("exit", "Course select") +
+        "</div>";
+    panel = "<section class=panel>" + panel + "</section>";
+  }
+  ui.innerHTML =
+    "<header><div class=logo>Slipstream <em>RC</em></div><nav>" +
+    tabs.map((n) => btn(n, n, page === n)).join("") +
+    "</nav>" +
+    btn("device", current() ? "●　Radio online" : "⌨　Keyboard") +
+    "</header>" +
+    panel +
+    "<footer><span>" +
+    (home
+      ? cfg.timed
+        ? "Best　 " +
+          fmt(best?.t) +
+          (rival()
+            ? "　　 " +
+              (rival() === best ? "Personal ghost" : "Pace　 " + fmt(rival().t))
+            : "")
+        : b
+          ? "Launch ramps　 /　 Open lake"
+          : cfg.kind === 2
+            ? "Crawl trail　 /　 42 m"
+            : "Jumps　 /　 Open park"
+      : "Esc　 Back") +
+    "</span><span>" +
+    (home
+      ? current()?.mapping === "standard"
+        ? "RT / LT　 Drive　　 Y　 Camera　　 X　 Restart　　 Menu　 Pause"
+        : "WASD　Drive　 •　 C　Camera　 •　 Scroll　Zoom"
+      : btn("back", active && !s.finish ? "Resume　 →" : "Back　 →")) +
+    "</span></footer>";
+  tabs.forEach((n) => set(n, () => show(n)));
+  set("device", () => show("Radio"));
+  set("back", back);
+  set("resume", play);
+  set("exit", () => {
+    restart(false);
+    show();
+  });
+  set("go", () => restart());
+  for (let k of ["kind", "pack", "size", "layout", "timed", "cam", "rival"])
+    for (let i = 0; i < 4; i++)
+      set(k + i, () => {
+        cfg[k] = i;
+        save();
+        if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
+          cfg.boat = +(cfg.kind === 3);
+          if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
+          save();
+          if (k === "pack" || k === "size" || k === "timed") {
+            w.spec = profile();
+            w.car.root.scale.setScalar(w.spec.scale);
+            w.ghost.root.scale.setScalar(w.spec.scale);
+            w.car.paint.color.set(tune().color);
+            best = JSON.parse(localStorage.getItem(bestKey()) || "null");
+            restart(false);
+          } else load();
+        }
+        show(page);
+      });
+  for (let o of ui.querySelectorAll("[data-paint]"))
+    o.onclick = () => {
+      t.color = o.dataset.paint;
+      save();
+      w.car.paint.color.set(t.color);
+      show(page);
+    };
+  set("stock", () => {
+    delete cfg.setups[variant()];
+    if (b) tune().color = "#00bcea";
+    w.car.paint.color.set(tune().color);
+    save();
+    show(page);
+  });
+  for (let o of ui.querySelectorAll("input[type=range]"))
+    o.oninput = () => {
+      (o.id in t ? t : cfg)[o.id] = +o.value;
+      o.nextElementSibling.textContent = o.value + (o.id === "fov" ? "°" : "%");
+      save();
+      if (o.id === "res") onresize();
+    };
+
+  set("full", () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement
+          .requestFullscreen()
+          .catch(() => toast("Use F11 for fullscreen")),
+  );
+  if (page === "Radio") radio();
+}
+function back() {
+  if (active && !s.finish) play();
+  else if (active) show("Finish");
+  else show();
+}
+onresize = () => resize(cfg.res / 100);
+function zoom(f) {
+  cfg.zoom[cfg.cam] = f ? clamp(cfg.zoom[cfg.cam] * f, 0.28, 4) : 1;
+  save();
+}
+window.addEventListener(
+  "wheel",
+  (e) => {
+    if (running) {
+      e.preventDefault();
+      zoom(Math.exp(-clamp(e.deltaY, -180, 180) * 0.0016));
+    }
+  },
+  { passive: false },
+);
+function rightVehicle() {
+  if (!cleared) practice = false;
+  if (cfg.timed) restart();
+  else {
+    recover(s, w);
+    snap = true;
+  }
+}
+function moveStand() {
+  stand.set(
+    s.x + Math.cos(s.yaw) * 4,
+    s.height + 1.7,
+    s.z - Math.sin(s.yaw) * 4,
+  );
+  cfg.cam = 1;
+  snap = true;
+  save();
+}
+onkeydown = (e) => {
+  if (e.repeat) return;
+  if (e.code === "Escape") {
+    running ? pause() : back();
+    return;
+  }
+  if (
+    e.code === "Enter" &&
+    menu === "Drive" &&
+    document.activeElement === document.body
+  )
+    restart();
+  if (!running && menu !== "Radio") return;
+  keys.add(e.code);
+  if (running) {
+    e.preventDefault();
+    if (e.code === "KeyF") rightVehicle();
+    if (e.code === "KeyV") moveStand();
+    if (e.code === "Digit0") zoom(0);
+    if (e.code === "KeyR") restart();
+    if (e.code === "KeyC") {
+      cfg.cam = (cfg.cam + 1) % 4;
+      save();
+      snap = true;
+    }
+  }
+};
+onkeyup = (e) => keys.delete(e.code);
+window.addEventListener("blur", () => {
+  keys.clear();
+  pause();
+});
+window.addEventListener("gamepadconnected", (e) => {
+  if (
+    !current() &&
+    localStorage.lastPad !== "keyboard" &&
+    (!localStorage.lastPad || localStorage.lastPad === e.gamepad.id)
+  ) {
+    if (running) pause();
+    connect(e.gamepad);
+  }
+  if (!running) show(menu);
+  toast("Controller detected • Check Radio setup");
+});
+window.addEventListener("gamepaddisconnected", () => {
+  if (!current()) {
+    connect();
+    pause();
+    toast("Controller disconnected • Keyboard active");
+  }
+  if (!running) show(menu);
+});
+function finish() {
+  running = false;
+  record = !best || s.t < best.t;
+  if (record) {
+    best = { t: s.t, trace: s.t < 900 ? s.trace : [], splits: s.splits };
+    try {
+      localStorage.setItem(bestKey(), JSON.stringify(best));
+    } catch {
+      toast("Storage full • Best saved for this session");
+    }
+  }
+  show("Finish");
+}
+function hudUpdate() {
+  let ref = rival();
+  let g = w.gates[s.next % w.gates.length],
+    dx = g.p.x - s.x,
+    dz = g.p.z - s.z,
+    angle = Math.atan2(dx, -dz) + s.yaw;
+  $("timer").textContent = fmt(s.t);
+  $("speed").textContent = Math.round(Math.hypot(s.v, s.side) * 3.6);
+  $("cam").textContent = cams[cfg.cam];
+  $("progress").innerHTML = cfg.timed
+    ? "<small>Gate　" +
+      s.next +
+      " / " +
+      w.gates.length +
+      "</small><strong>" +
+      Math.round(Math.hypot(dx, dz)) +
+      " m</strong>"
+    : "<small>Practice</small>" +
+      (cleared
+        ? "Complete ✓"
+        : practice
+          ? "Stop upright"
+          : [
+              "Hold a wheelie for 0.2 s",
+              "Reach 26 km/h in a straight line",
+              "Cross the rock trail",
+              "Jump a launch ramp",
+            ][cfg.kind]);
+  $("hint").hidden = !!(s.started && !cfg.timed);
+  $("hint").innerHTML = !s.started
+    ? current()
+      ? "Apply throttle to start"
+      : "Accelerate to start　 •　 W or ↑"
+    : '<span style="display:inline-block;color:#ffb34c;transform:rotate(' +
+      angle +
+      'rad)">▲</span>　' +
+      (s.next === w.gates.length ? "Finish" : "Gate " + s.next) +
+      (ref && s.next > 1
+        ? "　 " +
+          (s.splits[s.next - 2] - ref.splits[s.next - 2] >= 0 ? "+" : "") +
+          (s.splits[s.next - 2] - ref.splits[s.next - 2]).toFixed(2) +
+          " s"
+        : "");
+  if (!cfg.timed && cfg.kind === 0 && cfg.pack === 0 && !practice)
+    $("progress").innerHTML =
+      "<small>Practice</small>Reach 26 km/h in a straight line";
+  let feedback = s.crash
+    ? s.crash + "　 •　 F to " + (cfg.timed ? "restart" : "recover")
+    : s.beach
+      ? "Grounded　 •　 Reverse or press F"
+      : s.air
+        ? "Airborne　 " + s.hang.toFixed(2) + " s"
+        : s.stunt
+          ? "Wheelie　 " + s.stunt.toFixed(2) + " s"
+          : null;
+  if (feedback) {
+    $("hint").hidden = false;
+    $("hint").textContent = feedback;
+  }
+  $("cam").textContent =
+    cams[cfg.cam] + "　" + cfg.zoom[cfg.cam].toFixed(1) + "×";
+  $("hudKeys").innerHTML =
+    "<small>" +
+    types[cfg.kind] +
+    " " +
+    packs[cfg.pack] +
+    "S　 •　 Pitch " +
+    Math.round(s.pitch * 57.296) +
+    "°　 Roll " +
+    Math.round(s.roll * 57.296) +
+    "°　 Peak " +
+    Math.round(s.peak * 3.6) +
+    ' km/h</small><div style="margin-top:7px">' +
+    (current()?.mapping === "standard"
+      ? "Y　Camera　 D-pad　Zoom　 B　Recover"
+      : "C　Camera　 Scroll　Zoom　 V　Stand　 F　Recover　 R　Reset") +
+    "</div>";
+  $("channels").textContent =
+    "THR " +
+    Math.round(inputs[1] * 100) +
+    "%　 STR " +
+    Math.round(inputs[0] * 100) +
+    "%";
+  let c = $("map").getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, 480, 320);
+  let scale = Math.min(
+    3.55,
+    217 / (Math.abs(s.x) + 1),
+    143 / (Math.abs(s.z) + 1),
+  );
+  c.translate(240, 160);
+  c.scale(scale, scale);
+  if (!cfg.timed) {
+    if (cfg.boat) {
+      c.beginPath();
+      c.ellipse(0, 0, 80, 73, 0, 0, 7);
+      c.fillStyle = "#35768688";
+      c.fill();
+    } else {
+      c.fillStyle = "#b18a56";
+      c.fillRect(-21, -3, 42, 6);
+    }
+    c.fillStyle = "#ffa73d";
+    for (let j of w.jumps) c.fillRect(j.x - 1.7, j.z - 1.7, 3.4, 3.4);
+  }
+  c.beginPath();
+  for (let { p } of w.road) c.lineTo(p.x, p.z);
+  c.closePath();
+  c.lineWidth = 2.7;
+  c.strokeStyle = "#667784";
+  c.stroke();
+  for (let a of w.gates) {
+    c.beginPath();
+    c.arc(a.p.x, a.p.z, a === g && cfg.timed ? 1.65 : 0.51, 0, 7);
+    c.fillStyle = a === g && cfg.timed ? "#ff7228" : "#dee7ee";
+    c.fill();
+  }
+  c.translate(s.x, s.z);
+  c.scale(9 / scale, 9 / scale);
+  c.rotate(-s.yaw);
+  c.beginPath();
+  c.moveTo(0, -1.6);
+  c.lineTo(1, 1);
+  c.lineTo(0, 0.6);
+  c.lineTo(-1, 1);
+  c.fillStyle = "white";
+  c.fill();
+}
+
+let aim = new V(),
+  dummy = new T.Object3D(),
+  last = performance.now(),
+  nextHud = 0;
+function draw(dt, input) {
+  let { car, ghost, sun, time, target, dust, scene } = w,
+    b = cfg.boat,
+    spd = Math.abs(s.v),
+    sn = Math.sin(s.yaw),
+    cs = Math.cos(s.yaw);
+  w.ramps.visible = !cfg.timed;
+  w.decor.visible = !b || !!cfg.timed;
+  let unit = w.spec.scale,
+    Z = cfg.zoom[cfg.cam];
+  let pos = new V(
+      s.x,
+      s.height + (b ? 0.009 * Math.sin(5 * elapsed + s.x) : 0),
+      s.z,
+    ),
+    fw = new V(-sn, 0, -cs),
+    right = new V(cs, 0, -sn);
+  time.value = elapsed;
+  car.root.position.copy(pos);
+  car.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
+  let lift = b
+    ? 0
+    : Math.max(
+        0,
+        Math.abs(Math.sin(s.pitch - s.grade)) * 0.197 +
+          Math.abs(Math.sin(s.roll - s.bank)) * 0.15 +
+          0.135 * (1 - Math.cos(s.pitch) * Math.cos(s.roll)),
+      );
+  car.root.position.y += lift * unit;
+  car.body.position.y = car.body.userData.y + s.compression;
+  let wheelIndex = 0;
+  for (let { pivot, wheel, f } of car.wheels) {
+    pivot.position.y =
+      (cfg.kind === 2 ? 0.09 : 0.079) +
+      (s.air ? -0.016 : s.travel[wheelIndex++] / unit);
+    pivot.rotation.y = f < 0 ? -s.steer * 0.44 : 0;
+    wheel.rotation.x = s.spin;
+  }
+  sun.position.copy(pos).add(new V(6, 9, 4));
+  sun.target.position.copy(pos);
+  target.visible = !!(running && cfg.timed);
+  target.position.copy(w.gates[s.next % w.gates.length].p);
+  target.position.y = 1 + 0.07 * Math.cos(elapsed * 4);
+  target.quaternion.copy(camera.quaternion);
+  let j = s.t * 20,
+    i = Math.floor(j),
+    a = rival()?.trace[i],
+    z = rival()?.trace[i + 1];
+  ghost.root.visible = !!(
+    running &&
+    cfg.timed &&
+    a &&
+    z &&
+    s.t > 0.15 &&
+    Math.hypot(a[0] - s.x, a[1] - s.z) > 0.43
+  );
+  if (ghost.root.visible) {
+    ghost.root.position.set(
+      mix(a[0], z[0], j - i),
+      a[3] || 0,
+      mix(a[1], z[1], j - i),
+    );
+    ghost.root.rotation.set(
+      a[4] || 0,
+      mix(a[2], z[2], j - i),
+      a[5] || 0,
+      "YXZ",
+    );
+  }
+  if (running && spd > 1 && !s.air && !s.crash) {
+    for (let k of [-1, 1]) {
+      let p = pos
+        .clone()
+        .addScaledVector(fw, b ? -0.4 : -0.2)
+        .addScaledVector(right, k * 0.14);
+      particles.push({
+        p,
+        v: right
+          .clone()
+          .multiplyScalar(k * (b ? 0.9 : 0.24) * Math.random())
+          .addScaledVector(fw, -Math.random() * spd * 0.23),
+        life: 0,
+        size: 0.016 + 0.033 * Math.random(),
+      });
+    }
+  }
+  particles = particles.filter((o) => o.life < 0.55).slice(-120);
+  dust.count = particles.length;
+  particles.forEach(({ p, v, size }, i) => {
+    let o = particles[i],
+      t = o.life;
+    if (running) o.life += dt;
+    dummy.position.copy(p).addScaledVector(v, t);
+    dummy.position.y = b
+      ? 0.022 + Math.max(0, t * (1.2 - 4 * t))
+      : p.y + size + t * 0.37;
+    dummy.scale.setScalar(size * (1 - t / 0.55) * (b ? 1.2 : 2));
+    dummy.updateMatrix();
+    dust.setMatrixAt(i, dummy.matrix);
+  });
+  dust.instanceMatrix.needsUpdate = true;
+  let eye = pos.clone(),
+    look = pos.clone(),
+    fov = cfg.fov;
+  if (!running) {
+    let offset = new V(
+      0.76 + 0.04 * Math.sin(elapsed * 0.19),
+      0.31,
+      0.81,
+    ).multiplyScalar(unit * (b ? 1.24 : 1) * Math.max(1, 1.64 / camera.aspect));
+    if (menu === "Garage") offset.applyAxisAngle(new V(0, 1, 0), orbit);
+    eye.add(offset);
+    look.y += unit * (b ? 0.068 : 0.125);
+    look.addScaledVector(new V(-offset.z, 0, offset.x), 0.17 * camera.aspect);
+    fov = 36;
+  } else if (cfg.cam === 0) {
+    let dist = (unit * (b ? 2.7 : 2.25) + spd * 0.045) / Z;
+    eye.addScaledVector(fw, -dist);
+    eye.y += unit * 0.2 + dist * 0.44;
+    look.addScaledVector(fw, dist * 0.35);
+    look.y += unit * 0.12;
+  } else if (cfg.cam === 1) {
+    eye.copy(stand);
+    look.y += unit * 0.13;
+    fov = clamp(
+      114.59 *
+        Math.atan(
+          ((b ? 1.68 : 1.25) * unit * cfg.fov) / 59 / eye.distanceTo(pos) / Z,
+        ),
+      0.35,
+      106,
+    );
+  } else if (cfg.cam === 2) {
+    eye.addScaledVector(fw, 0.065 * unit);
+    eye.y += (b ? 0.25 : 0.39) * unit + lift * unit;
+    look.addScaledVector(fw, 3);
+    look.y = eye.y - 0.16;
+    fov = clamp(cfg.fov / Z, 16, 115);
+  } else {
+    eye.y += 18 / Z;
+    eye.z += 0.01;
+  }
+  let smooth =
+    snap || cfg.cam !== 0 || !running
+      ? 1
+      : 1 - Math.exp(-dt * (3 + cfg.tracking * 0.22));
+  if (running && cfg.cam === 0 && !snap)
+    camera.position.addScaledVector(fw, s.v * Math.min(0.035, dt));
+  camera.position.lerp(eye, smooth);
+  aim.copy(look);
+  if (running && cfg.cam === 0) {
+    let delta = camera.position.clone().sub(pos);
+    if (delta.length() < 0.55 * unit) camera.position.copy(eye);
+    camera.position.y = Math.max(camera.position.y, pos.y + 0.18 * unit);
+  }
+  w.globe.position.copy(camera.position);
+  camera.lookAt(aim);
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  snap = false;
+  renderer.render(scene, camera);
+  if (gain) {
+    let t = audio.currentTime;
+    gain.gain.setTargetAtTime(
+      running
+        ? cfg.volume *
+            0.002 *
+            clamp(spd * 0.15 + Math.abs(input[1]) * 0.52, 0, 1)
+        : 0,
+      t,
+      0.044,
+    );
+    osc.frequency.setTargetAtTime(
+      110 + spd * (b ? 36 : 55) + Math.abs(input[1]) * 80,
+      t,
+      0.04,
+    );
+    filter.frequency.value = 320 + spd * 90;
+    noiseGain.gain.value = b ? 3 : 1.8;
+  }
+}
+function loop(now) {
+  let dt = Math.max(0, Math.min(0.5, (now - last) * 0.001));
+  last = now;
+  elapsed += dt;
+  let input = read();
+  inputs = input;
+  if (menu === "Radio") meters(input);
+  let pad = current();
+  if (pad?.mapping === "standard") {
+    let down = pad.buttons.map((o) => o.pressed),
+      pressed = (i) => down[i] && !buttons[i];
+    if (pressed(9)) {
+      if (running) pause();
+      else if (menu === "Paused") play();
+      else if (menu === "Drive" || menu === "Finish") restart();
+    } else if (running && pressed(3)) {
+      cfg.cam = (cfg.cam + 1) % 4;
+      save();
+      snap = true;
+    } else if (running && pressed(2)) restart();
+    else if (running && pressed(1)) rightVehicle();
+    buttons = down;
+  }
+  if (running) {
+    if (keys.has("Equal") || keys.has("NumpadAdd") || pad?.buttons[12]?.pressed)
+      zoom(Math.exp(dt * 1.45));
+    if (
+      keys.has("Minus") ||
+      keys.has("NumpadSubtract") ||
+      pad?.buttons[13]?.pressed
+    )
+      zoom(Math.exp(-dt * 1.45));
+    if (requireNeutral) {
+      if (Math.abs(input[1]) < 0.1) requireNeutral = false;
+      else {
+        input[1] = 0;
+        $("hint").hidden = false;
+        $("hint").textContent = "Return throttle to neutral";
+      }
+    }
+    acc += dt;
+    while (acc >= 1 / 120) {
+      step(s, w, cfg.boat, tune(), input, 1 / 120, cfg.timed);
+      if (!cfg.timed) coach();
+      acc -= 1 / 120;
+      if (s.finish) {
+        finish();
+        break;
+      }
+    }
+    if (!requireNeutral && (now >= nextHud || snap)) {
+      hudUpdate();
+      nextHud = now + 32;
+    }
+  }
+  draw(dt, input);
+  requestAnimationFrame(loop);
+}
+onresize();
+load();
+connect(pads().find((p) => p.id === localStorage.lastPad));
+show();
+requestAnimationFrame(loop);

@@ -1,0 +1,321 @@
+import { Reflector } from "three/addons/objects/Reflector.js";
+import * as T from "three";
+import { model, batch } from "./models";
+const tex = (n) => {
+  let t = new T.TextureLoader().load(n + ".jpg");
+  t.colorSpace = T.SRGBColorSpace;
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+};
+
+import { park } from "./park";
+let skies = [],
+  envs = [];
+function skyFor(layout) {
+  let n = layout ? "lakeside_sunrise" : "alps_field";
+  if (!skies[layout]) {
+    skies[layout] = tex(n + "8");
+    envs[layout] = tex(n + "Env");
+    envs[layout].mapping = T.EquirectangularReflectionMapping;
+  }
+  return [skies[layout], envs[layout]];
+}
+let gravel = tex("gravel"),
+  grass = tex("grass");
+grass.repeat.set(36, 36);
+const V = T.Vector3;
+export const renderer = new T.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+  }),
+  camera = new T.PerspectiveCamera(55, 1, 0.018, 600);
+document.body.prepend(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+export function resize(res) {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * res);
+  renderer.setSize(innerWidth, innerHeight);
+}
+export function build(boat, layout, color, spec) {
+  let ramps = new T.Group(),
+    jumps = [];
+  let scene = new T.Scene(),
+    [sky, light] = skyFor(layout);
+  scene.environment = light;
+  let globe = new T.Mesh(
+    new T.SphereGeometry(450, 128, 64),
+    new T.MeshBasicMaterial({
+      map: sky,
+      side: T.BackSide,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+  globe.scale.x = -1;
+  globe.renderOrder = -10;
+  scene.add(globe);
+  scene.environmentIntensity = 0.78;
+  scene.fog = new T.FogExp2(boat ? 0x9aafba : 0xc0cddd, 0.0055);
+  let sun = new T.DirectionalLight(boat && layout ? 0xffcf92 : 0xfff3dd, 2.23);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, {
+    near: 0.1,
+    far: 40,
+    left: -2,
+    right: 2,
+    top: 2,
+    bottom: -2,
+  });
+  sun.shadow.normalBias = 0.001;
+  sun.shadow.bias = -0.00012;
+  scene.add(sun, sun.target, new T.HemisphereLight(0xddeaff, 0xc69264, 0.66));
+  let car = model(boat, color, spec.k),
+    ghost = model(boat, 0x57ffff, spec.k);
+  car.root.scale.setScalar(spec.scale);
+  ghost.root.scale.setScalar(spec.scale);
+  scene.add(car.root, ghost.root);
+  let gm = new T.MeshBasicMaterial({
+    color: 0x7cffff,
+    transparent: true,
+    opacity: 0.23,
+    depthWrite: false,
+  });
+  ghost.root.traverse((o) => {
+    if (o.isMesh) {
+      o.material = gm;
+      o.castShadow = false;
+    }
+  });
+  ghost.root.visible = false;
+  const coords = layout
+    ? [
+        [0, 10],
+        [14, 9],
+        [17, 2],
+        [10, -2],
+        [11, -9],
+        [-1, -9],
+        [-13, -11],
+        [-17, -4],
+        [-10, 2],
+        [-13, 8],
+      ]
+    : [
+        [0, 10],
+        [13, 9],
+        [17, 1],
+        [12, -8],
+        [1, -6],
+        [-10, -10],
+        [-17, -4],
+        [-14, 6],
+      ];
+  let curve = new T.CatmullRomCurve3(
+      coords.map(([x, z]) => new V(3 * x, 0, 3 * z)),
+      true,
+    ),
+    N = layout ? 28 : 24,
+    width = boat ? 5.2 : 3.5;
+  function at(t) {
+    let p = curve.getPointAt(t),
+      d = curve.getTangentAt(t);
+    return { p, d, r: new V(-d.z, 0, d.x), a: Math.atan2(-d.x, -d.z) };
+  }
+  let gates = Array.from({ length: N }, (_, i) => at(i / N)),
+    road = Array.from({ length: 360 }, (_, i) => at(i / 360));
+  let decor = new T.Group();
+  scene.add(decor);
+  function mesh(g, m, p = decor) {
+    let o = new T.Mesh(g, m);
+    p.add(o);
+    return o;
+  }
+  const material = (color) => new T.MeshStandardMaterial({ color }),
+    orange = material(0xff5816),
+    white = material(0xffffff),
+    black = material(0x202125),
+    gold = new T.MeshBasicMaterial({ color: 0xffcc41 });
+  let time = { value: 0 };
+  {
+    let water = {
+      uniforms: {
+        time,
+        color: { value: null },
+        tDiffuse: { value: null },
+        textureMatrix: { value: null },
+      },
+      vertexShader: `
+ varying vec3 v; varying vec4 proj; uniform mat4 textureMatrix;
+ void main(){proj=textureMatrix*vec4(position,1.);v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
+      fragmentShader: `
+ uniform float time; uniform sampler2D tDiffuse; varying vec4 proj; varying vec3 v;
+ float wave(vec2 q){
+ return sin(q.x*9.+q.y*16.+time*3.+sin(q.x*4.))+0.55*sin(q.x*28.-q.y*13.-time*4.+sin(q.y*13.))+0.23*sin(q.x*47.+q.y*65.+time*5.+sin(q.x*18.));}
+ void main(){
+ vec3 e=normalize(cameraPosition-v);
+ vec2 q=v.xz;float f=wave(q);
+ vec3 n=normalize(vec3((wave(q+vec2(.01,0))-f)*.32,1.,(wave(q+vec2(0,.01))-f)*.32));
+ vec3 r=reflect(-e,n);r.y=abs(r.y);
+ vec2 uv=proj.xy/proj.w+n.xz*vec2(.085,.155);
+ vec3 col=texture2D(tDiffuse,uv).rgb;
+ float fres=pow(1.-max(dot(e,n),0.),3.);
+ col=mix(vec3(.009,.086,.106),col,.26+.69*fres);
+ col+=vec3(2.,1.8,1.2)*pow(max(0.,dot(r,normalize(vec3(.82,.34,.44)))),400.);
+ gl_FragColor=vec4(col,1.);
+ #include <colorspace_fragment>
+ }`,
+    };
+    let surface = new Reflector(new T.PlaneGeometry(184, 184), {
+      shader: water,
+      textureWidth: 1024,
+      textureHeight: 640,
+      multisample: 0,
+    });
+    surface.material.uniforms.time = time;
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.set(boat ? 0 : 160, boat ? 0 : -0.12, 0);
+    scene.add(surface);
+  }
+  park(scene, boat, layout, ramps, jumps, gravel, grass);
+  if (!boat) {
+    let ground = mesh(
+      new T.PlaneGeometry(166, 206),
+      new T.MeshStandardMaterial({ map: grass, color: 0xb0a66b }),
+      scene,
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.009;
+    ground.receiveShadow = true;
+    let verts = [],
+      uv = [],
+      idx = [];
+    for (let i = 0; i <= 360; i++) {
+      let { p, r } = road[i % 360];
+      for (let s of [-1, 1]) {
+        let q = p
+          .clone()
+          .addScaledVector(r, s * (width + 0.22 + 0.045 * Math.sin(i * 2)));
+        verts.push(q.x, 0, q.z);
+        uv.push(s * 1.23, (i * curve.getLength()) / 720);
+      }
+      let k = i * 2;
+      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      if (i % 2 == 0)
+        for (let s of [-1, 1]) {
+          let l = road[(i + 2) % 360],
+            a = p.clone().addScaledVector(r, s * width),
+            b = l.p.clone().addScaledVector(l.r, s * width),
+            o = mesh(
+              new T.BoxGeometry(0.092, 0.033, a.distanceTo(b) + 0.012),
+              i % 8 < 4 ? white : orange,
+            );
+          o.position.lerpVectors(a, b, 0.5);
+          o.lookAt(b);
+        }
+    }
+    let geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    mesh(
+      geo,
+      new T.MeshStandardMaterial({
+        map: gravel,
+        color: 0xe6bd99,
+        side: T.DoubleSide,
+      }),
+      scene,
+    ).receiveShadow = true;
+    for (let i = 0; i < 20; i++)
+      for (let j = 0; j < 2; j++) {
+        let o = mesh(
+          new T.BoxGeometry(0.351, 0.003, 0.2),
+          (i + j) % 2 ? black : white,
+        );
+        o.position
+          .copy(gates[0].p)
+          .addScaledVector(gates[0].r, (i - 9.5) * 0.35)
+          .addScaledVector(gates[0].d, -j * 0.2);
+        o.rotation.y = gates[0].a;
+      }
+  }
+  for (let [i, g] of gates.entries())
+    for (let s of [-1, 1]) {
+      let p = g.p.clone().addScaledVector(g.r, width * s);
+      function post(r, b, h, y, m) {
+        let o = mesh(new T.CylinderGeometry(r, b, h, 16), m);
+        o.position.copy(p);
+        o.position.y = y;
+      }
+      if (boat) {
+        post(0.14, 0.22, 0.4, 0.15, orange);
+        post(0.164, 0.18, 0.09, 0.18, white);
+        post(0.07, 0.14, 0.12, 0.41, orange);
+      } else {
+        post(0.019, 0.024, 0.92, 0.46, black);
+        post(0.028, 0.028, 0.18, 0.19, white);
+        let o = mesh(new T.BoxGeometry(0.014, 0.49, 0.19), i ? orange : black);
+        o.position.copy(p).addScaledVector(g.r, s * 0.1);
+        o.position.y = 0.69;
+        o.rotation.y = g.a + Math.PI / 2;
+      }
+    }
+  batch(decor);
+  let target = new T.Group();
+  scene.add(target);
+  for (let s of [-1, 1]) {
+    let o = mesh(new T.BoxGeometry(0.055, 0.25, 0.055), gold, target);
+    o.position.x = s * 0.074;
+    o.rotation.z = -s * 0.72;
+  }
+  target.scale.setScalar(2.5);
+  let dust = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshBasicMaterial({
+      color: boat ? 0xb5f4ff : 0xcaa682,
+      transparent: true,
+      opacity: boat ? 0.44 : 0.24,
+      depthWrite: false,
+    }),
+    120,
+  );
+  dust.frustumCulled = false;
+  dust.count = 0;
+  scene.add(dust);
+  function dispose() {
+    let materials = new Set();
+    scene.traverse((o) => {
+      if (o.isReflector) o.dispose();
+      o.geometry?.dispose();
+      if (o.material) materials.add(o.material);
+      o.shadow?.dispose();
+      if (o.isInstancedMesh) o.dispose();
+    });
+    materials.forEach((m) => m.dispose());
+  }
+  return {
+    spec,
+    boat,
+    layout,
+    globe,
+    decor,
+    jumps,
+    ramps,
+    scene,
+    car,
+    ghost,
+    sun,
+    time,
+    gates,
+    road,
+    width,
+    target,
+    dust,
+    dispose,
+  };
+}

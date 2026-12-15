@@ -1,0 +1,17 @@
+{
+  "name": "slipstream-rc-source",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=docs/bundle.js",
+    "start": "npm run build && electron docs",
+    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && node test.cjs",
+    "package": "npm run build && node package.cjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "electron": "39.8.10",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0"
+  }
+}

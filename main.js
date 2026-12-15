@@ -1,5 +1,5 @@
 import { createWake } from "./wake";
-import { driverView, positionDriver, moveDriver } from "./driver";
+import { placeStand, driverView, positionDriver, moveDriver } from "./driver";
 import { views, courseView } from "./tour";
 import { sites, elevation } from "./sites";
 import { clearTape, sample, openReview, tape } from "./review";
@@ -40,7 +40,8 @@ let cfg = {
   zoom: [1, 1, 1, 1],
   setups: {},
   tracking: 72,
-  cam: 4,
+  startCam: 5,
+  cam: 5,
   res: 100,
   volume: 24,
   fov: 59,
@@ -51,17 +52,14 @@ let cfg = {
 let operator;
 const isWalking = () => keys.has("ShiftLeft") || keys.has("ShiftRight");
 const useDriver = () => cfg.cam === 4 || cfg.cam === 5;
-if (!cfg.driverMode) {
-  cfg.driverMode = true;
-  cfg.cam = 4;
-}
+// Camera shortcuts are temporary. Only Settings changes the next start.
+cfg.cam = cfg.startCam;
 while (cfg.zoom.length < 6) cfg.zoom.push(1);
 let tour = -1;
 const shortcut = new URLSearchParams(location.search).get("course");
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) {
   cfg.layout = 5 + ["brophy", "chapel", "ridge", "garage"].indexOf(shortcut);
   cfg.kind = cfg.boat = cfg.timed = 0;
-  cfg.cam = 4;
   cfg.real[0] = true;
 }
 cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
@@ -202,6 +200,7 @@ function load() {
   restart(false);
 }
 function restart(go = true) {
+  cfg.cam = cfg.startCam;
   clearTape();
   practice = false;
   cleared = false;
@@ -219,6 +218,7 @@ function restart(go = true) {
     stand.set(-17 * w.extent, 1.8, 4);
   }
   operator = positionDriver(w, s, cfg.timed);
+  placeStand(w, operator);
   particles = [];
   w.dust.count = 0;
   record = false;
@@ -294,7 +294,9 @@ const set = (id, fn) => {
 };
 const options = (k, list) =>
   "<div class=options>" +
-  list.map((n, i) => btn(k + i, n, cfg[k] === i)).join("") +
+  list
+    .map((n, i) => btn(k + i, n, (k === "cam" ? cfg.startCam : cfg[k]) === i))
+    .join("") +
   "</div>";
 const slider = (obj, id, n, a, b, unit = "%") =>
   "<label>" +
@@ -542,7 +544,7 @@ function show(page = "Drive") {
       panel =
         '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed zoom in driver views<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
         options("cam", cams) +
-        "<p>Shift + WASD moves the driver. O switches between shoulder and eye level. Q gives finer car control.</p>" +
+        "<p>First person starts on a raised stand. Scroll to zoom, hold Shift + WASD to walk and press H to return. O switches to shoulder view.</p>" +
         slider(cfg, "fov", "Field of view", 40, 95, "°") +
         slider(cfg, "tracking", "Chase response", 20, 100) +
         slider(cfg, "res", "Render scale", 50, 130) +
@@ -691,6 +693,7 @@ function show(page = "Drive") {
     for (let i = 0; i < (k === "cam" ? cams.length : 4); i++)
       set(k + i, () => {
         cfg[k] = i;
+        if (k === "cam") cfg.startCam = i;
         save();
         if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
           cfg.boat = +(cfg.kind === 3);
@@ -783,7 +786,10 @@ function lowRange() {
   toast(s.low ? "Crawl range" : "Drive range");
 }
 function moveStand() {
+  const home = operator.home ?? operator;
   operator = positionDriver(w, s, cfg.timed, true);
+  operator.home = home;
+  placeStand(w, operator);
   stand.set(
     s.x + Math.cos(s.yaw) * 4,
     s.height + 1.7,
@@ -820,7 +826,7 @@ onkeydown = (e) => {
   if (!running && menu !== "Radio") return;
   keys.add(e.code);
   if (running && isWalking() && !useDriver() && cfg.cam !== 1) {
-    cfg.cam = 4;
+    cfg.cam = 5;
     snap = true;
   }
   if (
@@ -855,12 +861,27 @@ onkeydown = (e) => {
       s.yaw = -Math.PI / 2;
       stand.set(-17 * w.extent, 1.8, 4);
       operator = positionDriver(w, s, false);
+      placeStand(w, operator);
     }
     if (e.code === "KeyF") rightVehicle();
     if (e.code === "KeyO") {
       cfg.cam = cfg.cam === 4 ? 5 : 4;
       snap = true;
       save();
+    }
+    if (e.code === "KeyH") {
+      // Return without resetting the car, race clock or current gate.
+      const origin = operator.home ?? operator;
+      operator = {
+        ...origin,
+        feet: origin.base.clone(),
+        walking: false,
+        amount: 0,
+      };
+      operator.feet.y += origin.rise;
+      placeStand(w, operator);
+      cfg.cam = 5;
+      snap = true;
     }
     if (e.code === "KeyV") moveStand();
     if (e.code === "Digit0") zoom(0);
@@ -1070,10 +1091,19 @@ function hudUpdate() {
 
   if (useDriver() || isWalking()) {
     let dist = Math.hypot(operator.feet.x - s.x, operator.feet.z - s.z);
-    $("cam").textContent = cams[cfg.cam] + "　" + dist.toFixed(1) + " m";
+    $("cam").textContent =
+      cams[cfg.cam] +
+      (cfg.cam === 5 &&
+      operator.rise &&
+      Math.abs(operator.feet.y - operator.base.y - operator.rise) < 0.03
+        ? " · Stand"
+        : "") +
+      "　" +
+      dist.toFixed(1) +
+      " m";
     $("hudKeys").lastElementChild.textContent = isWalking()
       ? "Walking　 •　 WASD move　 •　 Arrows drive　 •　 Release Shift to drive"
-      : "Shift + WASD　Walk　 O　Eyes / shoulder　 C　View　 F　Recover";
+      : "Shift + WASD　Walk　 H　Stand　 Scroll　Zoom　 O　Shoulder　 C　View";
     if (isWalking() && !s.started) {
       $("hint").hidden = false;
       $("hint").textContent =
@@ -1314,7 +1344,10 @@ function draw(dt, input) {
     look = pos.clone(),
     fov = cfg.fov;
   w.avatar.root.visible = false;
-  if (w.pier) w.pier.visible = running && useDriver();
+  // Keep the platform out of the driver's sightline during close passes.
+  if (w.platform)
+    w.platform.visible = running && !!operator.rise && cfg.cam === 4 && !review;
+  if (w.pier) w.pier.visible = running && cfg.cam === 4;
   if (tour >= 0) {
     fov = courseView(cfg.layout, tour, eye, look, elapsed);
   } else if (!running) {
@@ -1446,7 +1479,10 @@ function draw(dt, input) {
   }
   w.globe.position.copy(camera.position);
   camera.lookAt(aim);
-  camera.fov = fov;
+  camera.fov =
+    running && cfg.cam === 5 && !snap && !review && !cfg.fixedStand
+      ? mix(camera.fov, fov, 1 - Math.exp(-dt * (fov > camera.fov ? 20 : 9)))
+      : fov;
   camera.updateProjectionMatrix();
   snap = false;
   renderer.render(scene, camera);
@@ -1537,7 +1573,7 @@ function loop(now) {
     let dx = walking ? Number(keys.has("KeyD")) - Number(keys.has("KeyA")) : 0,
       dy = walking ? Number(keys.has("KeyW")) - Number(keys.has("KeyS")) : 0;
     if (pad?.mapping === "standard" && pad.buttons[5]?.pressed) {
-      if (!useDriver() && cfg.cam !== 1) cfg.cam = 4;
+      if (!useDriver() && cfg.cam !== 1) cfg.cam = 5;
       dx = Math.abs(pad.axes[2]) > 0.13 ? pad.axes[2] : 0;
       dy = Math.abs(pad.axes[3]) > 0.13 ? -pad.axes[3] : 0;
     }
@@ -1567,6 +1603,7 @@ function loop(now) {
       );
       s.person = {
         feet: operator.feet.toArray(),
+        rise: operator.rise,
         phase: operator.phase,
         amount: operator.amount,
         right: operator.right,

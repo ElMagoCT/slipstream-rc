@@ -54,7 +54,7 @@ const { _electron } = require("playwright-core"),
 
       if (i === 5) {
         await p.waitForFunction(() =>
-          document.getElementById("cam").textContent.includes("Third person"),
+          document.getElementById("cam").textContent.includes("First person"),
         );
         const start = await p.innerText("#cam");
         await p.keyboard.down("Shift");
@@ -71,13 +71,18 @@ const { _electron } = require("playwright-core"),
         await p.waitForTimeout(380);
         assert.equal(+(await p.innerText("#speed")), 0);
         await p.keyboard.up("w");
-        await p.keyboard.press("o");
-        await p.waitForFunction(() =>
-          document.getElementById("cam").textContent.includes("First person"),
+        await p.keyboard.press("h");
+        await p.waitForFunction(
+          (start) => document.getElementById("cam").innerText === start,
+          start,
         );
         await p.keyboard.press("o");
         await p.waitForFunction(() =>
           document.getElementById("cam").textContent.includes("Third person"),
+        );
+        await p.keyboard.press("o");
+        await p.waitForFunction(() =>
+          document.getElementById("cam").textContent.includes("First person"),
         );
       }
       await p.keyboard.down("w");

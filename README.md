@@ -20,9 +20,11 @@ On Windows, extract the whole ZIP and run **Slipstream RC.exe** from its folder.
 
 ## First session
 
-You start just behind a driver holding a transmitter. The driver turns to track the vehicle. Hold **Shift + WASD** to walk. While you walk, the arrow keys and a connected radio still drive the vehicle. Release Shift and press WASD again to drive. On water courses you can move along the dock. Press **O** to switch between eye level and the shoulder view. Use Settings to choose a different default.
+Each run starts in first person on a raised driver stand. The camera follows your vehicle and zooms in gradually as it moves away. Scroll to adjust framing or press **0** to reset zoom. To keep a constant field of view, enable **Fixed zoom in driver views** under Settings.
 
-Start with a 2S buggy and press V to watch it from a stationary position. Drive away, turn and bring it back. Switch to the truck to practice gradual launches. A sudden throttle input can lift its front wheels. Ease off to bring them down. Choose the crawler in Free drive to start at the rock trail. The orange marks on the map show ramps. A boat that runs onto the shore can usually reverse back into deeper water.
+Hold **Shift + WASD** to walk. While you walk, the arrow keys and a connected radio still drive the vehicle. Release Shift and press WASD again to drive. On water courses you can move along the dock. Press **H** to return to the stand without moving the vehicle. **O** switches between first person and shoulder view. **C** cycles cameras for this run. Use Settings to change the default for future runs.
+
+Start with a 2S buggy on the stand. Drive away, turn and bring it back. Switch to the truck to practice gradual launches. A sudden throttle input can lift its front wheels. Ease off to bring them down. Choose the crawler in Free drive to start at the rock trail. The orange marks on the map show ramps. A boat that runs onto the shore can usually reverse back into deeper water.
 
 | Action | Keyboard | Xbox mapping |
 | --- | --- | --- |
@@ -37,7 +39,8 @@ Start with a 2S buggy and press V to watch it from a stationary position. Drive 
 | Camera | C | Y |
 | Zoom | Scroll or + and − | D-pad up and down |
 | Reset zoom | 0 | |
-| Place driver stand | V | |
+| Return to the raised stand | H | |
+| Place a closer viewing position | V | |
 | Recover in Free drive | F | B |
 | Restart | R | X |
 | Pause | Esc | Menu |

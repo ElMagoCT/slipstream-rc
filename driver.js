@@ -272,7 +272,24 @@ export function positionDriver(w, s, timed, near = false) {
       break;
     }
   }
+  const rise = near
+    ? 0
+    : w.indoor
+      ? 0.68
+      : w.layout === 7
+        ? 3.35
+        : w.layout === 6
+          ? 1.2
+          : w.boat
+            ? 1.6
+            : 2.15;
+  const base = feet.clone();
+  const yaw = Math.atan2(feet.x - s.x, feet.z - s.z);
+  feet.y += rise;
   return {
+    base,
+    rise,
+    yaw,
     feet,
     phase: 0,
     amount: 0,
@@ -301,6 +318,19 @@ function allowed(w, p, s) {
     Math.hypot(p.x - s.x, p.z - s.z) > 0.63
   );
 }
+// Walk off either side of the stand without teleporting the camera.
+export function platformHeight(p, x, z) {
+  if (!p.rise) return 0;
+  const dx = x - p.base.x,
+    dz = z - p.base.z,
+    c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw);
+  const u = Math.abs(dx * c - dz * s),
+    v = Math.abs(dx * s + dz * c);
+  const edge = Math.max(0, u - 1.42, v - 0.66);
+  const q = clamp(edge / Math.max(1, p.rise * 0.88), 0, 1);
+  return p.rise * (1 - q * q * (3 - 2 * q));
+}
 export function moveDriver(p, w, s, forward, right, dt, timed) {
   let norm = Math.max(1, Math.hypot(forward, right));
   forward /= norm;
@@ -326,8 +356,13 @@ export function moveDriver(p, w, s, forward, right, dt, timed) {
       resolveContact(q, w, p.feet.x, p.feet.z);
       if (!allowed(w, q, s)) break;
       let h = surface(w, q.x, q.z, timed);
-      if (Math.abs(h - p.feet.y) > 0.2) break;
-      p.feet.set(q.x, h, q.z);
+      if (Math.abs(h - surface(w, p.feet.x, p.feet.z, timed)) > 0.2) break;
+      const lift = platformHeight(p, q.x, q.z);
+      p.feet.set(
+        q.x,
+        h + (p.base.y - h) * (p.rise ? lift / p.rise : 0) + lift,
+        q.z,
+      );
     }
   let travel = Math.hypot(x - p.feet.x, z - p.feet.z);
   p.phase += travel * 4.85;
@@ -353,7 +388,11 @@ export function driverView(p, avatar, w, s, eye, look, z, aspect, cfg, input) {
     Math.atan2(s.height - p.feet.y - 1.6, d),
   );
   let lens = cfg.fixedStand ? 1 : clamp(10 / Math.max(d, 1), 0.04, 1);
-  let fov = clamp(((shoulder ? 52 : cfg.fov) * lens) / z, 1.2, 100);
+  let fov = clamp(
+    ((shoulder ? 52 + Math.min(24, 7 * (p.rise || 0)) : cfg.fov) * lens) / z,
+    1.2,
+    100,
+  );
   let width = Math.tan((fov * Math.PI) / 360) * aspect;
   if (shoulder) {
     let back = 2.68,
@@ -399,8 +438,76 @@ export function driverView(p, avatar, w, s, eye, look, z, aspect, cfg, input) {
     eye.copy(p.feet);
     eye.y += 1.625 + p.amount * 0.013 * Math.cos(p.phase * 2);
     look.y += 0.11 * w.spec.scale;
+    // Frame in metres at the vehicle. A slowly widening window keeps context
+    // as the car recedes. Use slant range on slopes and a wider lens up close.
+    const range = Math.max(0.1, eye.distanceTo(look));
+    if (!cfg.fixedStand) {
+      const half =
+        (w.boat ? 1.94 : w.indoor ? 1.04 : 1.52) +
+        0.32 * w.spec.scale +
+        0.32 * Math.log1p(range / 6);
+      const framing =
+        (half *
+          Math.max(1, 1.25 / aspect) *
+          Math.tan((cfg.fov * Math.PI) / 360)) /
+        Math.tan((59 * Math.PI) / 360);
+      fov = clamp((360 / Math.PI) * Math.atan(framing / (range * z)), 0.32, 86);
+    }
+    // Short velocity lead gives room ahead without losing the car on reversals.
+    const span = range * Math.tan((fov * Math.PI) / 360);
+    const vx = -Math.sin(s.yaw) * s.v + Math.cos(s.yaw) * s.side;
+    const vz = -Math.cos(s.yaw) * s.v - Math.sin(s.yaw) * s.side;
+    const lead = Math.min(
+      0.055,
+      (span * 0.18 * Math.min(1, aspect)) / Math.max(0.01, Math.hypot(vx, vz)),
+    );
+    look.x += vx * lead;
+    look.z += vz * lead;
+    look.y += Math.min(0.38, span * 0.12);
   }
   return fov;
+}
+export function placeStand(w, p) {
+  if (!w.scene) return;
+  if (!w.platform) {
+    const group = new T.Group();
+    const metal = new T.MeshStandardMaterial({
+      color: 0x354150,
+      roughness: 0.58,
+    });
+    const trim = new T.MeshStandardMaterial({ color: 0xd34c25 });
+    const boards = new T.MeshStandardMaterial({ color: 0xbd9464 });
+    function bar(m, x, y, z, a, b, c) {
+      const mesh = new T.Mesh(new T.BoxGeometry(a, b, c), m);
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    }
+    for (let i = -4; i <= 4; i++)
+      bar(boards, 0, -0.048, i * 0.15, 2.9, 0.096, 0.145);
+    for (let k of [-1, 1]) {
+      bar(metal, 0, -0.14, k * 0.59, 2.98, 0.145, 0.12);
+      bar(trim, 0, -0.064, k * 0.69, 2.98, 0.118, 0.035);
+      for (let j of [-1, 1]) {
+        bar(metal, k * 1.33, -0.5, j * 0.56, 0.097, 1, 0.097);
+        bar(metal, k * 1.33, 0.36, j * 0.56, 0.055, 0.72, 0.055);
+      }
+      bar(trim, k * 1.33, 0.73, 0, 0.065, 0.07, 1.2);
+    }
+    w.platform = group;
+    w.scene.add(group);
+  }
+  const g = w.platform;
+  g.position.copy(p.base);
+  g.position.y += p.rise;
+  g.rotation.y = p.yaw;
+  for (const obj of g.children)
+    if (obj.geometry.parameters.height === 1) {
+      obj.scale.y = p.rise + 0.18;
+      obj.position.y = -obj.scale.y * 0.5;
+    }
+  g.visible = !!p.rise;
 }
 export function dock(scene, origin) {
   const deck = new T.Group();

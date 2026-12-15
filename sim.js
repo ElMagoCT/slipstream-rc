@@ -1,3 +1,4 @@
+import { resolveContact, siteSurface, elevation } from "./sites";
 import { axles } from "./axles";
 import { transmission } from "./vehicles";
 import { recovery } from "./fleet";
@@ -7,7 +8,7 @@ export const mix = (a, b, k) => a + (b - a) * k;
 export function reset(w) {
   const { p, a } = w.gates[0];
   return {
-    height: 0,
+    height: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
     extraSpin: 0,
     gear: "N",
     pull: false,
@@ -18,7 +19,7 @@ export function reset(w) {
     penalty: 0,
     rescue: 0,
     overload: 0,
-    support: 0,
+    support: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
     vy: 0,
     bounce: 0,
     compression: 0,
@@ -223,8 +224,15 @@ export function step(s, w, boat, tune, input, h, timed) {
     for (let { p } of w.road)
       roadDist = Math.min(roadDist, (p.x - x) ** 2 + (p.z - z) ** 2);
   s.off = !boat && roadDist > w.width ** 2;
+  if (w.site) {
+    s.surface = siteSurface({ ...w, off: s.off }, x, z);
+    s.off = s.surface === 0 || s.surface === 3;
+  }
   let grip = tune.grip * 0.01,
-    rock = !boat && (w.indoor || (Math.abs(x) < 21 * m && Math.abs(z) < 3 * m));
+    rock =
+      !w.site &&
+      !boat &&
+      (w.indoor || (Math.abs(x) < 21 * m && Math.abs(z) < 3 * m));
   const loose =
     rock &&
     (w.indoor
@@ -245,6 +253,7 @@ export function step(s, w, boat, tune, input, h, timed) {
 
   let limit = grip * (boat ? 18 : rock ? 14 : s.off ? 12 : 18.9),
     power = tune.power * 0.01;
+  if (w.site) limit = grip * [10.6, 16.2, 18.6, 9.5, 13.8][s.surface];
   if (rock && !s.air) {
     const mu =
       grip * (loose ? 1.08 : w.indoor ? 1.38 : 1.22) * (crawl ? 1.25 : 1);
@@ -397,7 +406,7 @@ export function step(s, w, boat, tune, input, h, timed) {
   s.z += (-cs * forward - sn * across) * h;
   s.meters += Math.hypot(s.x - x, s.z - z);
   s.peak = Math.max(s.peak, speed);
-  let hit = false;
+  let hit = w.site ? resolveContact(s, w, x, z) : false;
   if (timed || !boat)
     for (let g of w.gates)
       for (let b of [-1, 1]) {
@@ -405,7 +414,11 @@ export function step(s, w, boat, tune, input, h, timed) {
           dz = s.z - g.p.z - b * w.width * g.r.z,
           r = (boat ? 0.21 : 0.02) + track * 0.55,
           l = Math.hypot(dx, dz);
-        if (l < r && l > 0.0001 && (w.indoor || s.height < 0.5)) {
+        if (
+          l < r &&
+          l > 0.0001 &&
+          (w.indoor || s.height - elevation(w.layout, g.p.x, g.p.z, m) < 0.5)
+        ) {
           s.x += dx * (r / l - 1);
           s.z += dz * (r / l - 1);
           hit = true;
@@ -435,7 +448,15 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   let xmax = w.indoor ? 12.22 : 71 * m,
     zmax = w.indoor ? 6.86 : 69 * m;
-  if (!boat && (Math.abs(s.x) > xmax || Math.abs(s.z) > zmax)) {
+  if (w.site) {
+    let [a, b, c, d] = w.site.bounds;
+    if (s.x < a || s.x > b || s.z < c || s.z > d) {
+      s.x = clamp(s.x, a, b);
+      s.z = clamp(s.z, c, d);
+      s.v *= 0.08;
+      s.side = 0;
+    }
+  } else if (!boat && (Math.abs(s.x) > xmax || Math.abs(s.z) > zmax)) {
     s.x = clamp(s.x, -xmax, xmax);
     s.z = clamp(s.z, -zmax, zmax);
     s.v = 0;

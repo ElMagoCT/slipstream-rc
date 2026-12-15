@@ -608,6 +608,59 @@
     #data {
       font-variant-numeric: tabular-nums;
     }
+
+    .panorama {
+      padding: 22px 26px;
+      background: #0d1822e8;
+      border: 1px solid #ffffff2a;
+      border-radius: 14px;
+      flex-wrap: wrap;
+    }
+    .panorama h2 {
+      margin: 8px 0;
+    }
+    .panorama p {
+      margin: 0;
+      color: #d2d9da;
+    }
+    .panorama .cta {
+      min-width: 130px;
+    }
+    #tour {
+      background: #26343cdb;
+      color: #ffbe91;
+    }
+    #tour:hover {
+      background: #4a423b;
+    }
+    @media (max-width: 980px) {
+      .panorama {
+        padding: 14px;
+      }
+      .panorama h2 {
+        font-size: 30px;
+      }
+    }
+    #ui.scouting {
+      background: linear-gradient(
+        0deg,
+        #09162166,
+        transparent 30%,
+        transparent 79%,
+        #06111a80
+      );
+    }
+    @media (max-width: 640px) {
+      .venue {
+        max-width: 88vw;
+      }
+      .venue select {
+        max-width: 70vw;
+      }
+      .panorama .cta {
+        font-size: 19px;
+      }
+    }
   </style>
   <body>
     <div id="hud" hidden>
@@ -635,6 +688,6 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js"></script>
+    <script src="bundle.js?v=2.5.0"></script>
   </body>
 </html>

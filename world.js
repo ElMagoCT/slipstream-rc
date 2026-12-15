@@ -1,6 +1,9 @@
+import { makeDriver, dock } from "./driver";
+import { sites, elevation } from "./sites";
+import { buildScenery } from "./scenery";
 import { courseData } from "./route";
 import { hall, boulders } from "./hall";
-import { route, indoorFloor, stoneField } from "./courses";
+import { indoorFloor, stoneField } from "./courses";
 import { trail } from "./terrain";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as T from "three";
@@ -49,12 +52,14 @@ export function resize(res) {
   renderer.setSize(innerWidth, innerHeight);
 }
 export function build(boat, layout, color, spec) {
-  const indoor = layout === 4,
-    extent = [1, 1, 1.75, 2.4, 1][layout];
+  const site = sites[layout],
+    indoor = layout === 4,
+    extent = site?.extent || [1, 1, 1.75, 2.4, 1][layout];
+  const relief = !indoor && !site && !boat;
   let ramps = new T.Group(),
     jumps = [];
   let scene = new T.Scene(),
-    [sky, light] = skyFor(indoor ? 0 : layout);
+    [sky, light] = skyFor(site ? site.sky : indoor ? 0 : layout);
   scene.environment = light;
   let globe = new T.Mesh(
     new T.SphereGeometry(450, 128, 64),
@@ -67,7 +72,7 @@ export function build(boat, layout, color, spec) {
   );
   globe.scale.x = -1;
   globe.renderOrder = -10;
-  if (!indoor) scene.add(globe);
+  if (!indoor && layout !== 8 && layout !== 5 && layout !== 6) scene.add(globe);
   scene.environmentIntensity = 0.78;
   scene.fog = new T.FogExp2(boat ? 0x9aafba : 0xc0cddd, 0.0055 / extent);
   let sun = new T.DirectionalLight(boat && layout ? 0xffcf92 : 0xfff3dd, 2.23);
@@ -102,19 +107,24 @@ export function build(boat, layout, color, spec) {
     }
   });
   ghost.root.visible = false;
+  const avatar = makeDriver(scene);
   const { curve, road, gates, width } = courseData(
     boat,
     layout,
     extent,
     indoor,
   );
-  let stones = boat
-    ? null
-    : stoneField(
-        indoor,
-        layout,
-        indoor ? indoorFloor : (x, z) => trail(x / extent, z / extent, layout),
-      );
+  const pier = boat ? dock(scene, gates[0].p) : null;
+  let stones =
+    boat || site
+      ? null
+      : stoneField(
+          indoor,
+          layout,
+          indoor
+            ? indoorFloor
+            : (x, z) => trail(x / extent, z / extent, layout),
+        );
   if (stones) boulders(scene, stones);
   let decor = new T.Group();
   scene.add(decor);
@@ -130,7 +140,7 @@ export function build(boat, layout, color, spec) {
     gold = new T.MeshBasicMaterial({ color: 0xffcc41 });
   let time = { value: 0 },
     chop = { value: 0.2 };
-  if (!indoor) {
+  if (!indoor && !site) {
     let water = {
       uniforms: {
         time,
@@ -175,7 +185,25 @@ export function build(boat, layout, color, spec) {
     surface.position.set(boat ? 0 : 160 * extent, boat ? 0 : -0.12, 0);
     scene.add(surface);
   }
-  if (indoor) hall(scene, road, gates, width, gravel);
+  let objects = [];
+  if (site) {
+    grass.repeat.set(1, 1);
+    objects = buildScenery(
+      scene,
+      layout,
+      { gates, road, width },
+      gravel,
+      grass,
+    );
+    if (layout === 8) {
+      sun.intensity = 0.65;
+      scene.environmentIntensity = 0.35;
+    }
+    if (layout === 5 || layout === 6) {
+      sun.color.setHex(0xffdfae);
+      scene.fog.density = 0.0045;
+    }
+  } else if (indoor) hall(scene, road, gates, width, gravel);
   else {
     let environment = new T.Group();
     scene.add(environment);
@@ -190,11 +218,34 @@ export function build(boat, layout, color, spec) {
     grass.repeat.set(36 * extent, 36 * extent);
     if (!boat) {
       let ground = mesh(
-        new T.PlaneGeometry(166 * extent, 206 * extent),
+        new T.PlaneGeometry(166 * extent, 206 * extent, 320, 396),
         new T.MeshStandardMaterial({ map: grass, color: 0xb0a66b }),
         scene,
       );
-      ground.rotation.x = -Math.PI / 2;
+      ground.geometry.rotateX(-Math.PI / 2);
+      const grade = (x, z) => elevation(layout, x, z, extent);
+      const warp = (o) => {
+        const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++)
+          p.setY(i, p.getY(i) + grade(p.getX(i), p.getZ(i)));
+        p.needsUpdate = true;
+        o.geometry.computeVertexNormals();
+      };
+      warp(ground);
+      for (let ramp of ramps.children) {
+        ramp.updateMatrix();
+        const inv = ramp.matrix.clone().invert();
+        for (let o of ramp.children) {
+          let p = o.geometry.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            let a = new V().fromBufferAttribute(p, i).applyMatrix4(ramp.matrix);
+            a.y += grade(a.x * extent, a.z * extent);
+            a.applyMatrix4(inv);
+            p.setXYZ(i, a.x, a.y, a.z);
+          }
+          o.geometry.computeVertexNormals();
+        }
+      }
       ground.position.y = -0.009;
       ground.receiveShadow = true;
       let verts = [],
@@ -202,15 +253,19 @@ export function build(boat, layout, color, spec) {
         idx = [];
       for (let i = 0; i <= 360; i++) {
         let { p, r } = road[i % 360];
-        for (let s of [-1, 1]) {
+        for (let c = 0; c <= 12; c++) {
+          let s = c / 6 - 1;
           let q = p
             .clone()
             .addScaledVector(r, s * (width + 0.22 + 0.045 * Math.sin(i * 2)));
-          verts.push(q.x, 0, q.z);
+          verts.push(q.x, grade(q.x, q.z) + 0.004, q.z);
           uv.push(s * 1.23, (i * curve.getLength()) / 720);
         }
-        let k = i * 2;
-        if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+        if (i)
+          for (let j = 0; j < 12; j++) {
+            let k = i * 13 + j;
+            idx.push(k - 13, k - 12, k, k, k - 12, k + 1);
+          }
         if (i % 2 == 0)
           for (let s of [-1, 1]) {
             let l = road[(i + 2) % 360],
@@ -276,6 +331,17 @@ export function build(boat, layout, color, spec) {
         }
       }
     batch(decor);
+    if (relief) {
+      for (let o of decor.children) {
+        let p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++)
+          p.setY(
+            i,
+            p.getY(i) + elevation(layout, p.getX(i), p.getZ(i), extent),
+          );
+        o.geometry.computeVertexNormals();
+      }
+    }
   }
   let target = new T.Group();
   scene.add(target);
@@ -284,7 +350,7 @@ export function build(boat, layout, color, spec) {
     o.position.x = s * 0.074;
     o.rotation.z = -s * 0.72;
   }
-  target.scale.setScalar(indoor ? 0.64 : 2.5);
+  target.scale.setScalar(indoor ? 0.64 : layout === 6 ? 1.25 : 2.5);
   let dust = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshBasicMaterial({
@@ -312,6 +378,11 @@ export function build(boat, layout, color, spec) {
   }
   return {
     spec,
+    avatar,
+    pier,
+    site,
+    relief,
+    objects,
     extent,
     indoor,
     stones,

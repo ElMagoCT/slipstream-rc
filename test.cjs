@@ -19,7 +19,10 @@ const { _electron } = require("playwright-core"),
       errors.push(e);
       console.log(e.message);
     });
-    p.on("console", (m) => console.log(m.text().slice(0, 400)));
+    p.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+      console.log(m.text().slice(0, 1000));
+    });
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(
         false,
@@ -36,6 +39,65 @@ const { _electron } = require("playwright-core"),
     );
     let click = (id) =>
       p.evaluate((id) => document.getElementById(id).click(), id);
+    await click("reference");
+    for (let i of [5, 6, 7, 8]) {
+      await p.selectOption("#venue", String(i));
+      await click("tour");
+      assert(await p.locator(".panorama").isVisible());
+      await click("next");
+      await p.keyboard.press("ArrowLeft");
+      await click("returnMap");
+      await p.waitForFunction(
+        () => document.querySelector("body>canvas").width > 0,
+      );
+      await click("go");
+
+      if (i === 5) {
+        await p.waitForFunction(() =>
+          document.getElementById("cam").textContent.includes("Third person"),
+        );
+        const start = await p.innerText("#cam");
+        await p.keyboard.down("Shift");
+        await p.keyboard.down("w");
+        await p.waitForFunction(
+          (start) => document.getElementById("cam").innerText !== start,
+          start,
+        );
+        await p.waitForFunction(() =>
+          document.getElementById("hint").textContent.includes("Walking"),
+        );
+        console.log("Walk", start, await p.innerText("#cam"));
+        await p.keyboard.up("Shift");
+        await p.waitForTimeout(380);
+        assert.equal(+(await p.innerText("#speed")), 0);
+        await p.keyboard.up("w");
+        await p.keyboard.press("o");
+        await p.waitForFunction(() =>
+          document.getElementById("cam").textContent.includes("First person"),
+        );
+        await p.keyboard.press("o");
+        await p.waitForFunction(() =>
+          document.getElementById("cam").textContent.includes("Third person"),
+        );
+      }
+      await p.keyboard.down("w");
+      await p.waitForFunction(
+        () => Number(document.getElementById("speed").textContent) > 5,
+      );
+      await p.keyboard.up("w");
+      console.log(await p.innerText("#course"), await p.innerText("#progress"));
+      assert((await p.innerText("#progress")).includes("%"));
+      if (i === 5) {
+        await p.keyboard.press("g");
+        await p.waitForFunction(() =>
+          document.getElementById("course").textContent.includes("Garden"),
+        );
+      }
+      await click("pause");
+      await click("exit");
+    }
+    await click("custom");
+    await p.selectOption("#venue", "0");
     await click("Radio");
     await p.evaluate(() => {
       let pad = {

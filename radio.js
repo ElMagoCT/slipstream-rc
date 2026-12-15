@@ -43,13 +43,14 @@ export const current = () =>
 function save() {
   localStorage.setItem("radio" + device.id, JSON.stringify(conf));
 }
-export function read() {
+export function read(walk = false) {
+  const drive = (key) => !walk && keys.has(key);
   let a =
-      Number(keys.has("KeyD") || keys.has("ArrowRight")) -
-      Number(keys.has("KeyA") || keys.has("ArrowLeft")),
+      Number(drive("KeyD") || keys.has("ArrowRight")) -
+      Number(drive("KeyA") || keys.has("ArrowLeft")),
     b =
-      Number(keys.has("KeyW") || keys.has("ArrowUp")) -
-      Number(keys.has("KeyS") || keys.has("ArrowDown")),
+      Number(drive("KeyW") || keys.has("ArrowUp")) -
+      Number(drive("KeyS") || keys.has("ArrowDown")),
     slide = keys.has("Space");
   let p = current();
   if (p) {

@@ -2,11 +2,25 @@
 
 [Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip)
 
-Drive around Alpine Park, Amber Cove, Red Quarry or North Reach. Crawl Hall 02 adds an indoor land course. Custom land vehicles and the Vector boat have three sizes and four power setups. Choose Free drive for practice drills and ramps or Time trial for timed gates, split times and ghosts.
+Choose from nine land courses and four lake circuits. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
+
+## Brophy RC Club
+
+[Front Lawn](https://elmagoct.github.io/slipstream-rc/?course=brophy) and [Chapel Garden](https://elmagoct.github.io/slipstream-rc/?course=chapel) open with the MT14R selected. Use the arrows to look around, then choose **Drive MT14R**. Both routes occupy the same playable area. In Free drive you can drive between them or press **G** to restart at the other route.
+
+The front lawn has 26 gates, a shallow bank, a palm-lined path and a paved drive. The 20-gate garden route passes through the arcade and around the fountain. Watch the surface and grade indicator as you move between grass, pavers and asphalt.
+
+This is an unofficial interpretation of the outdoor spaces. [Google Earth](https://earth.google.com/web/search/Brophy+College+Preparatory,+Phoenix,+AZ/) and [Google Maps](https://www.google.com/maps/search/Brophy+College+Preparatory+Phoenix+Arizona/) were visual references for the layout. [Brophy’s campus description](https://www.brophyprep.org/our-campus) informed the architecture and tower height. The scenery uses original game geometry. Planting, distances and slopes are approximate. The course markers are fictional.
+
+## More terrain
+
+[Saguaro Ridge](https://elmagoct.github.io/slipstream-rc/?course=ridge) has 42 gates and roughly 23 m between the lowest and highest points on the route. [Night Shift](https://elmagoct.github.io/slipstream-rc/?course=garage) runs between two levels of an indoor parking garage. Alpine Park, Amber Cove, Red Quarry and North Reach have rolling terrain on land. Crawl Hall 02 is the indoor precision course.
 
 On Windows, extract the whole ZIP and run **Slipstream RC.exe** from its folder. The desktop build works offline. The browser build needs WebGL 2 and a keyboard or controller. Progress stays local to each browser or desktop profile.
 
 ## First session
+
+You start just behind a driver holding a transmitter. The driver turns to track the vehicle. Hold **Shift + WASD** to walk. While you walk, the arrow keys and a connected radio still drive the vehicle. Release Shift and press WASD again to drive. On water courses you can move along the dock. Press **O** to switch between eye level and the shoulder view. Use Settings to choose a different default.
 
 Start with a 2S buggy and press V to watch it from a stationary position. Drive away, turn and bring it back. Switch to the truck to practice gradual launches. A sudden throttle input can lift its front wheels. Ease off to bring them down. Choose the crawler in Free drive to start at the rock trail. The orange marks on the map show ramps. A boat that runs onto the shore can usually reverse back into deeper water.
 
@@ -16,7 +30,9 @@ Start with a 2S buggy and press V to watch it from a stationary position. Drive 
 | Handbrake | Space | A |
 | Brake, release and press again for reverse | S or down arrow | Left trigger twice |
 | Low gear | L | Left bumper |
-| Fine throttle and steering | Hold Shift | Use proportional input |
+| Walk | Shift + WASD | Hold RB and move the right stick |
+| Shoulder or eye level | O | Cycle with Y |
+| Fine throttle and steering | Hold Q | Use proportional input |
 | Start outdoor rock trail in Free drive | P | |
 | Camera | C | Y |
 | Zoom | Scroll or + and − | D-pad up and down |
@@ -36,7 +52,7 @@ Zoom is remembered separately for each camera. In Time trial, recovery restarts 
 
 Choose Truck → Brophy · MT14R for the club setup. For a first precision lap, select Crawl Hall 02, Free drive and Chase. Low range engages automatically indoors. Follow the gates over the bridge, rollers, side slopes and rocks. Each contact adds two seconds, with a brief cooldown.
 
-All cars can crawl. Tap L below 5 km/h to change range. Watch the slip indicator on loose ground. Ease off and try a different line if the tires spin. Shift reduces keyboard throttle to 55% and steering to 65%. Garage lets you set front weight bias, added weight and shock damping.
+All cars can crawl. Tap L below 5 km/h to change range. Watch the slip indicator on loose ground. Ease off and try a different line if the tires spin. Q reduces keyboard throttle to 55% and steering to 65%. Garage lets you set front weight bias, added weight and shock damping.
 
 The first negative car input applies the brake. Release to neutral and press again within 0.82 seconds to engage reverse. Under Settings, choose Immediate reverse for one continuous input. Boats keep direct reverse. Fixed driver stand zoom keeps the viewing angle constant as the vehicle moves away.
 
@@ -81,7 +97,7 @@ Select joystick mode on the radio, focus the game and press a controller button.
 
 ## Development
 
-Run **npm run measure** for the reference performance table and response checks across 57 configurations. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water and all six land presets in the hall.
+Run **npm run measure** for the reference performance table and response checks across 57 configurations. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
 
 Use Node.js 24 and npm on Windows. Run **npm ci**, then **npm start**. Use **npm test** for motion checks and a desktop smoke test with simulated radio input. **npm run package** builds the Windows folder. **npm run build** refreshes the browser bundle under docs for GitHub Pages.
 

@@ -1,3 +1,4 @@
+import { sites, siteObjects, elevation } from "./sites";
 import { spec, trail } from "./terrain";
 import { vehicle } from "./vehicles";
 import { step, reset } from "./sim";
@@ -6,9 +7,12 @@ import { stoneField, indoorFloor } from "./courses";
 function test(layout, k, real) {
   let boat = k === 3,
     indoor = layout === 4,
-    extent = [1, 1, 1.75, 2.4, 1][layout],
+    extent = sites[layout]?.extent || [1, 1, 1.75, 2.4, 1][layout],
     w = {
       ...courseData(boat, layout, extent, indoor),
+      site: sites[layout],
+      objects: siteObjects(layout),
+      relief: !sites[layout] && !boat && !indoor,
       layout,
       boat,
       extent,
@@ -17,9 +21,16 @@ function test(layout, k, real) {
       spec: boat ? spec(k, 1, 1) : vehicle(spec(k, 1, 1), real),
     };
   if (indoor) w.stones = stoneField(true, 4, indoorFloor);
+  if (!boat) {
+    const levels = w.road.map((a) => elevation(layout, a.p.x, a.p.z, extent));
+    const range = Math.max(...levels) - Math.min(...levels);
+    if (!indoor && layout !== 6 && range < 0.25)
+      throw Error("Course missing grade");
+    if (!indoor) console.log("Elevation span", layout, range.toFixed(2), "m");
+  }
   let s = reset(w),
     idx = 0;
-  for (let frame = 0; frame < 120 * 170 && !s.crash && !s.finish; frame++) {
+  for (let frame = 0; frame < 120 * 230 && !s.crash && !s.finish; frame++) {
     let best = 1e6,
       start = idx;
     for (let j = -4; j < 14; j++) {
@@ -31,14 +42,22 @@ function test(layout, k, real) {
         idx = m;
       }
     }
-    let p = w.road[(idx + (indoor ? 3 : boat ? 6 : 5)) % 360].p;
+    let p =
+      w.road[(idx + (indoor ? 3 : layout === 6 ? 5 : boat ? 6 : 5)) % 360].p;
     let angle = Math.atan2(p.x - s.x, s.z - p.z) + s.yaw;
     let a =
       Math.atan2(Math.sin(angle), Math.cos(angle)) * (indoor ? 1.18 : 1.65) +
       s.rate * (boat ? 0.17 : 0.05);
     let gas = indoor
       ? 0.57
-      : Math.min(1, Math.max(0, ((boat ? 6 : 7) - s.v) * 1.4));
+      : Math.min(
+          1,
+          Math.max(
+            0,
+            ((layout === 6 ? 3.4 : layout === 8 ? 5 : boat ? 6 : 7) - s.v) *
+              1.4,
+          ),
+        );
     step(
       s,
       w,
@@ -49,7 +68,8 @@ function test(layout, k, real) {
       true,
     );
   }
-  if (!s.finish || s.penalty > 0) throw Error("Incomplete lap or gate contact");
+  if (!s.finish || s.penalty > 0)
+    throw Error("Lap failed on course " + layout + " at gate " + s.next);
   console.log(
     layout,
     k,
@@ -68,3 +88,5 @@ for (let l = 0; l < 4; l++) {
   test(l, 3, false);
 }
 for (let k = 0; k <= 2; k++) for (let r of [true, false]) test(4, k, r);
+
+for (let n = 5; n <= 8; n++) test(n, 0, true);

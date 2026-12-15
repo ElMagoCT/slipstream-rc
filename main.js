@@ -1,3 +1,6 @@
+import { driverView, positionDriver, moveDriver } from "./driver";
+import { views, courseView } from "./tour";
+import { sites, elevation } from "./sites";
 import { clearTape, sample, openReview, tape } from "./review";
 let review;
 import { comparison } from "./comparison";
@@ -36,7 +39,7 @@ let cfg = {
   zoom: [1, 1, 1, 1],
   setups: {},
   tracking: 72,
-  cam: 0,
+  cam: 4,
   res: 100,
   volume: 24,
   fov: 59,
@@ -44,6 +47,22 @@ let cfg = {
   tunes: [stock(), { ...stock(), color: "#00bcea" }],
   ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
 };
+let operator;
+const isWalking = () => keys.has("ShiftLeft") || keys.has("ShiftRight");
+const useDriver = () => cfg.cam === 4 || cfg.cam === 5;
+if (!cfg.driverMode) {
+  cfg.driverMode = true;
+  cfg.cam = 4;
+}
+while (cfg.zoom.length < 6) cfg.zoom.push(1);
+let tour = -1;
+const shortcut = new URLSearchParams(location.search).get("course");
+if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) {
+  cfg.layout = 5 + ["brophy", "chapel", "ridge", "garage"].indexOf(shortcut);
+  cfg.kind = cfg.boat = cfg.timed = 0;
+  cfg.cam = 4;
+  cfg.real[0] = true;
+}
 cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
 const carPreset = () => !cfg.boat && cfg.real[cfg.kind],
   boatInfo = () => fleet[cfg.hull],
@@ -69,7 +88,7 @@ let practice = false,
   cleared = false,
   inputs = [0, 0];
 function coach() {
-  if (w.indoor) return;
+  if (w.indoor || w.site) return;
   const b = cfg.boat,
     k = cfg.kind;
   let clean = !s.crash && !s.beach;
@@ -149,8 +168,16 @@ let names = [
     "Red Quarry",
     "North Reach",
     "Crawl Hall 02",
+    ...Object.values(sites).map((o) => o.name),
   ],
-  cams = ["Chase", "Driver stand", "Onboard", "Overhead"],
+  cams = [
+    "Chase",
+    "Driver stand",
+    "Onboard",
+    "Overhead",
+    "Third person",
+    "First person",
+  ],
   course = () => names[cfg.layout];
 let fmt = (t) =>
   t == null
@@ -180,12 +207,17 @@ function restart(go = true) {
   s = reset(w);
   stand.set(0, 2.1, 15 * w.extent);
   if (w.indoor) stand.set(0, 2.2, 6.45);
-  if (!w.indoor && !cfg.timed && cfg.kind === 2) {
+  if (w.site) {
+    stand.set(...w.site.stand);
+    stand.y += elevation(cfg.layout, stand.x, stand.z);
+  }
+  if (!w.site && !w.indoor && !cfg.timed && cfg.kind === 2) {
     s.x = -22 * w.extent;
     s.z = 0;
     s.yaw = -Math.PI / 2;
     stand.set(-17 * w.extent, 1.8, 4);
   }
+  operator = positionDriver(w, s, cfg.timed);
   particles = [];
   w.dust.count = 0;
   record = false;
@@ -226,6 +258,8 @@ function sound() {
 let requireNeutral = false,
   buttons = [];
 function play() {
+  tour = -1;
+  $("speed").textContent = "0";
   requireNeutral = !!current() && Math.abs(read()[1]) > 0.1;
   sound();
   running = active = true;
@@ -306,7 +340,46 @@ function assist() {
     "> Self-righting</label>"
   );
 }
+function visit(index) {
+  let group = views[cfg.layout];
+  if (!group) return;
+  tour = (index + group.length) % group.length;
+  menu = "Explore";
+  ui.classList.add("scouting");
+  snap = true;
+  let pts = w.road.map((a) => elevation(cfg.layout, a.p.x, a.p.z));
+  ui.innerHTML =
+    "<header><div class=logo>Slipstream <em>RC</em></div>" +
+    btn("returnMap", "Setup　Esc") +
+    '</header><footer class="panorama"><div>' +
+    tag(course() + "　 /　 " + (tour + 1) + " of " + group.length) +
+    "<h2>" +
+    group[tour][0] +
+    "</h2><p>" +
+    Math.round(
+      w.road.reduce(
+        (d, a, i) => d + a.p.distanceTo(w.road[(i + 1) % 360].p),
+        0,
+      ),
+    ) +
+    " m lap　 ·　 " +
+    w.gates.length +
+    " gates　 ·　 " +
+    (Math.max(...pts) - Math.min(...pts)).toFixed(1) +
+    ' m elevation range</p></div><div class="row">' +
+    btn("previous", "←") +
+    btn("next", "→") +
+    btn("runTour", "Drive " + vehicleName() + "　→", false, "cta") +
+    "</div></footer>";
+  set("previous", () => visit(tour - 1));
+  set("next", () => visit(tour + 1));
+  set("returnMap", () => show());
+  set("runTour", () => restart());
+}
 function show(page = "Drive") {
+  tour = -1;
+  ui.classList.remove("scouting");
+  if (page === "Explore") page = "Drive";
   $("hudKeys").textContent =
     current()?.mapping === "standard"
       ? "X　Restart　　 Y　Camera　　 Menu　Pause"
@@ -388,7 +461,7 @@ function show(page = "Drive") {
           "</div>") +
       '</div><label class="venue"><small>Course</small><select id="venue" aria-label="Course">' +
       names
-        .slice(0, b ? 4 : 5)
+        .slice(0, b ? 4 : names.length)
         .map(
           (n, i) =>
             '<option value="' +
@@ -398,14 +471,22 @@ function show(page = "Drive") {
             ">" +
             n +
             "　 ·　" +
-            (i === 4
-              ? "Indoor precision"
-              : (b ? "Lake" : "Land") + "　" + [24, 28, 36, 40][i] + " gates") +
+            (sites[i]
+              ? sites[i].label
+              : i === 4
+                ? "Indoor precision"
+                : (b ? "Lake" : "Land") +
+                  "　" +
+                  [24, 28, 36, 40][i] +
+                  " gates") +
             "</option>",
         )
         .join("") +
       "</select></label>" +
+      '<div class="row">' +
       options("timed", ["Free drive", "Time trial"]) +
+      (w.site ? btn("tour", "Explore ↗") : "") +
+      "</div>" +
       "<div class=row>" +
       btn("go", (b ? "Launch" : "Drive") + "　 →", false, "cta") +
       (location.hostname === "elmagoct.github.io"
@@ -452,8 +533,9 @@ function show(page = "Drive") {
     if (page === "Radio") panel = "<h2>Radio setup</h2><div id=radio></div>";
     if (page === "Settings")
       panel =
-        '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed driver stand zoom<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
+        '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed zoom in driver views<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
         options("cam", cams) +
+        "<p>Shift + WASD moves the driver. O switches between shoulder and eye level. Q gives finer car control.</p>" +
         slider(cfg, "fov", "Field of view", 40, 95, "°") +
         slider(cfg, "tracking", "Chase response", 20, 100) +
         slider(cfg, "res", "Render scale", 50, 130) +
@@ -513,20 +595,23 @@ function show(page = "Drive") {
             : "")
         : b
           ? "Launch ramps　 /　 Open lake"
-          : w.indoor
-            ? "33 gates　 /　 +2 s per contact"
-            : cfg.kind === 2
-              ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
-              : "Jumps　 /　 Open park"
+          : w.site
+            ? w.site.label + "　 /　 " + w.gates.length + " gates"
+            : w.indoor
+              ? "33 gates　 /　 +2 s per contact"
+              : cfg.kind === 2
+                ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
+                : "Jumps　 /　 Open park"
       : "Esc　 Back") +
     "</span><span>" +
     (home
       ? current()?.mapping === "standard"
         ? "RT / LT　 Drive　　 Y　 Camera　　 X　 Restart　　 Menu　 Pause"
-        : "WASD　Drive　 •　 C　Camera　 •　 Scroll　Zoom"
+        : "WASD　Drive　 •　 Shift + WASD　Walk　 •　 C　View"
       : btn("back", active && !s.finish ? "Resume　 →" : "Back　 →")) +
     "</span></footer>";
   tabs.forEach((n) => set(n, () => show(n)));
+  set("tour", () => visit(0));
   set("device", () => show("Radio"));
   set("back", back);
   set("resume", play);
@@ -544,7 +629,7 @@ function show(page = "Drive") {
         show(s.finish ? "Finish" : "Paused");
       },
       () => {
-        cfg.cam = (cfg.cam + 1) % 4;
+        cfg.cam = (cfg.cam + 1) % cams.length;
         snap = true;
       },
     );
@@ -596,13 +681,13 @@ function show(page = "Drive") {
     };
   set("go", () => restart());
   for (let k of ["kind", "pack", "size", "layout", "timed", "cam", "rival"])
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < (k === "cam" ? cams.length : 4); i++)
       set(k + i, () => {
         cfg[k] = i;
         save();
         if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
           cfg.boat = +(cfg.kind === 3);
-          if (cfg.boat && cfg.layout === 4) cfg.layout = 0;
+          if (cfg.boat && cfg.layout >= 4) cfg.layout = 0;
           if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
           save();
           if (k === "pack" || k === "size" || k === "timed") {
@@ -691,11 +776,14 @@ function lowRange() {
   toast(s.low ? "Crawl range" : "Drive range");
 }
 function moveStand() {
+  operator = positionDriver(w, s, cfg.timed, true);
   stand.set(
     s.x + Math.cos(s.yaw) * 4,
     s.height + 1.7,
     s.z - Math.sin(s.yaw) * 4,
   );
+  stand.copy(operator.feet);
+  stand.y += 1.66;
   cfg.cam = 1;
   snap = true;
   save();
@@ -703,6 +791,12 @@ function moveStand() {
 onkeydown = (e) => {
   if (review) {
     review.key(e);
+    return;
+  }
+  if (tour >= 0) {
+    if (e.code === "ArrowLeft") visit(tour - 1);
+    if (e.code === "ArrowRight") visit(tour + 1);
+    if (e.code === "Escape") show();
     return;
   }
   if (e.repeat) return;
@@ -718,7 +812,15 @@ onkeydown = (e) => {
     restart();
   if (!running && menu !== "Radio") return;
   keys.add(e.code);
-  if (running && !cfg.boat && ["KeyS", "ArrowDown"].includes(e.code))
+  if (running && isWalking() && !useDriver() && cfg.cam !== 1) {
+    cfg.cam = 4;
+    snap = true;
+  }
+  if (
+    running &&
+    !cfg.boat &&
+    (e.code === "ArrowDown" || (!isWalking() && e.code === "KeyS"))
+  )
     transmission(s, -1, cfg.immediate, 0);
   if (running) {
     e.preventDefault();
@@ -738,20 +840,37 @@ onkeydown = (e) => {
       s.rescue = 0;
     }
     if (e.code === "KeyL") lowRange();
-    if (e.code === "KeyP" && !cfg.boat && !cfg.timed && !w.indoor) {
+    if (e.code === "KeyP" && !w.site && !cfg.boat && !cfg.timed && !w.indoor) {
       restart();
       s.low = true;
       s.x = -22 * w.extent;
       s.z = 0;
       s.yaw = -Math.PI / 2;
       stand.set(-17 * w.extent, 1.8, 4);
+      operator = positionDriver(w, s, false);
     }
     if (e.code === "KeyF") rightVehicle();
+    if (e.code === "KeyO") {
+      cfg.cam = cfg.cam === 4 ? 5 : 4;
+      snap = true;
+      save();
+    }
     if (e.code === "KeyV") moveStand();
     if (e.code === "Digit0") zoom(0);
+    if (
+      e.code === "KeyG" &&
+      !cfg.timed &&
+      (cfg.layout === 5 || cfg.layout === 6)
+    ) {
+      cfg.layout = cfg.layout === 5 ? 6 : 5;
+      save();
+      load();
+      restart();
+      return;
+    }
     if (e.code === "KeyR") restart();
     if (e.code === "KeyC") {
-      cfg.cam = (cfg.cam + 1) % 4;
+      cfg.cam = (cfg.cam + 1) % cams.length;
       save();
       snap = true;
     }
@@ -759,10 +878,12 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => {
   keys.delete(e.code);
+  if (e.code.startsWith("Shift") && !isWalking())
+    for (let k of ["KeyW", "KeyA", "KeyS", "KeyD"]) keys.delete(k);
   if (
     running &&
     !cfg.boat &&
-    ["KeyS", "ArrowDown"].includes(e.code) &&
+    (e.code === "ArrowDown" || (!isWalking() && e.code === "KeyS")) &&
     !keys.has("KeyS") &&
     !keys.has("ArrowDown") &&
     !current()
@@ -872,7 +993,7 @@ function hudUpdate() {
       "<small>Crawl</small>" +
       (s.x > 18 * w.extent && Math.abs(s.z) < 3 * w.extent
         ? "Trail complete"
-        : "Shift　Fine control");
+        : "Q　Fine control");
   if (w.indoor)
     $("progress").innerHTML =
       "<small>Gate " +
@@ -888,6 +1009,29 @@ function hudUpdate() {
     feedback = "Brake　 •　 Release and press again to reverse";
   if (!cfg.boat && !feedback && s.slip > 0.28 && s.low)
     feedback = "Wheelspin　 •　 Ease off the throttle";
+  if (w.site) {
+    let grade = Math.round(Math.tan(s.grade) * 100);
+    $("progress").innerHTML =
+      "<small>" +
+      ["Lawn", "Pavers", "Asphalt", "Desert", "Dirt"][
+        s.surface ?? (cfg.layout === 8 ? 2 : cfg.layout === 7 ? 4 : 1)
+      ] +
+      "　" +
+      (grade > 0 ? "+" : "") +
+      grade +
+      "%</small>" +
+      (cfg.timed
+        ? "Gate " +
+          s.next +
+          " / " +
+          w.gates.length +
+          "　" +
+          Math.round(Math.hypot(dx, dz)) +
+          " m"
+        : cfg.layout === 5 || cfg.layout === 6
+          ? "G　Switch route"
+          : w.site.label);
+  }
   if (feedback) {
     $("hint").hidden = false;
     $("hint").textContent = feedback;
@@ -912,10 +1056,24 @@ function hudUpdate() {
       ? "Y　Camera　 D-pad　Zoom　 B　Recover"
       : cfg.boat
         ? "C　Camera　 Scroll　Zoom　 V　Stand　 F　Recover　 R　Reset"
-        : "L　Gear　 Shift　Fine　 " +
-          (w.indoor || cfg.timed ? "" : "P　Trail　 ") +
+        : "L　Gear　 Q　Fine　 " +
+          (w.indoor || cfg.timed || w.site ? "" : "P　Trail　 ") +
           "C　View　 F　Recover　 R　Reset") +
     "</div>";
+
+  if (useDriver() || isWalking()) {
+    let dist = Math.hypot(operator.feet.x - s.x, operator.feet.z - s.z);
+    $("cam").textContent = cams[cfg.cam] + "　" + dist.toFixed(1) + " m";
+    $("hudKeys").lastElementChild.textContent = isWalking()
+      ? "Walking　 •　 WASD move　 •　 Arrows drive　 •　 Release Shift to drive"
+      : "Shift + WASD　Walk　 O　Eyes / shoulder　 C　View　 F　Recover";
+    if (isWalking() && !s.started) {
+      $("hint").hidden = false;
+      $("hint").textContent =
+        "Walking　 •　 " +
+        (cfg.boat ? "Stay on the dock" : "Release Shift to drive");
+    }
+  }
   $("channels").textContent =
     (cfg.boat ? "" : (s.low ? "LOW " : "") + (s.gear || "N") + "　") +
     "THR " +
@@ -932,8 +1090,13 @@ function hudUpdate() {
     143 / (Math.abs(s.z) + 1),
   );
   c.translate(240, 160);
+  if (w.site) {
+    let [a, b, z1, z2] = w.site.bounds;
+    scale = Math.min(437 / (b - a), 289 / (z2 - z1));
+    c.translate((-scale * (a + b)) / 2, (-scale * (z1 + z2)) / 2);
+  }
   c.scale(scale, scale);
-  if (!cfg.timed && !w.indoor) {
+  if (!cfg.timed && !w.indoor && !w.site) {
     if (cfg.boat) {
       c.beginPath();
       c.ellipse(0, 0, 80 * w.extent, 73 * w.extent, 0, 0, 7);
@@ -946,11 +1109,32 @@ function hudUpdate() {
     c.fillStyle = "#ffa73d";
     for (let j of w.jumps) c.fillRect(j.x - 1.7, j.z - 1.7, 3.4, 3.4);
   }
+  if (w.site) {
+    if (cfg.layout === 5 || cfg.layout === 6) {
+      c.fillStyle = "#426b4a";
+      c.fillRect(-70, -51, 57, 100);
+      c.fillRect(2, -24, 18, 48);
+      c.fillStyle = "#aa9374";
+      c.fillRect(-70, 0.7, 90, 2.6);
+      c.fillRect(-2, -24, 4, 48);
+      c.fillStyle = "#97553c";
+      for (let k of [-35, 35]) c.fillRect(0, k - 10, 20, 20);
+      c.fillStyle = "#56a9c5";
+      c.beginPath();
+      c.arc(11.5, 2, 2.25, 0, 7);
+      c.fill();
+    } else if (cfg.layout === 8) {
+      c.fillStyle = "#475663";
+      c.fillRect(-39, -23, 78, 46);
+      c.fillStyle = "#9e7947";
+      c.fillRect(-5, -23, 22, 46);
+    }
+  }
   c.beginPath();
   for (let { p } of w.road) c.lineTo(p.x, p.z);
   c.closePath();
-  c.lineWidth = w.indoor ? 0.42 : 2.7 * w.extent;
-  c.strokeStyle = "#667784";
+  c.lineWidth = w.site ? w.width : w.indoor ? 0.42 : 2.7 * w.extent;
+  c.strokeStyle = w.site ? "#ddd4bb" : "#667784";
   c.stroke();
   for (let a of w.gates) {
     c.beginPath();
@@ -1029,7 +1213,16 @@ function draw(dt, input) {
   target.visible = !!(running && (cfg.timed || w.indoor));
   target.position.copy(w.gates[s.next % w.gates.length].p);
   target.position.y =
-    (w.indoor ? indoorFloor(target.position.x, target.position.z) + 0.45 : 1) +
+    (w.indoor
+      ? indoorFloor(target.position.x, target.position.z) + 0.45
+      : (b
+          ? 0
+          : elevation(
+              cfg.layout,
+              target.position.x,
+              target.position.z,
+              w.extent,
+            )) + (cfg.layout === 6 ? 0.62 : 1)) +
     0.04 * Math.cos(elapsed * 4);
   target.quaternion.copy(camera.quaternion);
   let j = s.t * 20,
@@ -1047,7 +1240,9 @@ function draw(dt, input) {
   if (ghost.root.visible) {
     ghost.root.position.set(
       mix(a[0], z[0], j - i),
-      a[3] || 0,
+      w.relief
+        ? elevation(cfg.layout, a[0], a[1], w.extent)
+        : mix(a[3] || 0, z[3] || 0, j - i),
       mix(a[1], z[1], j - i),
     );
     ghost.root.rotation.set(
@@ -1063,7 +1258,8 @@ function draw(dt, input) {
     (spd > 1 || s.slip > 0.35) &&
     !s.air &&
     !s.crash &&
-    (!w.indoor || s.z < -3.5)
+    (!w.indoor || s.z < -3.5) &&
+    (!w.site || s.surface === 0 || s.surface >= 3)
   ) {
     for (let k of [-1, 1]) {
       let p = pos
@@ -1099,17 +1295,40 @@ function draw(dt, input) {
   let eye = pos.clone(),
     look = pos.clone(),
     fov = cfg.fov;
-  if (!running) {
+  w.avatar.root.visible = false;
+  if (w.pier) w.pier.visible = running && useDriver();
+  if (tour >= 0) {
+    fov = courseView(cfg.layout, tour, eye, look, elapsed);
+  } else if (!running) {
     let offset = new V(
       0.76 + 0.04 * Math.sin(elapsed * 0.19),
       0.31,
       0.81,
     ).multiplyScalar(unit * (b ? 1.24 : 1) * Math.max(1, 1.64 / camera.aspect));
+    if ((cfg.layout === 5 || cfg.layout === 6) && menu !== "Garage")
+      offset.set(-1.16 * unit, 0.26 * unit, 0.28 * unit);
     if (menu === "Garage") offset.applyAxisAngle(new V(0, 1, 0), orbit);
     eye.add(offset);
     look.y += unit * (b ? 0.068 : 0.125);
     look.addScaledVector(new V(-offset.z, 0, offset.x), 0.17 * camera.aspect);
     fov = 36;
+  } else if (useDriver()) {
+    let person =
+      review && s.person
+        ? { ...s.person, feet: new V(...s.person.feet) }
+        : operator;
+    fov = driverView(
+      person,
+      w.avatar,
+      w,
+      s,
+      eye,
+      look,
+      Z,
+      camera.aspect,
+      cfg,
+      input,
+    );
   } else if (cfg.cam === 0) {
     let dist = (unit * (b ? 2.7 : 2.25) + spd * 0.045) / Z;
     eye.addScaledVector(fw, -dist);
@@ -1135,7 +1354,14 @@ function draw(dt, input) {
     look.y = eye.y - 0.16;
     fov = clamp(cfg.fov / Z, 16, 115);
   } else {
-    eye.y += w.indoor ? Math.min(4.4, 3.2 / Z) : 18 / Z;
+    eye.y +=
+      cfg.layout === 8
+        ? Math.min(4.5, 4 / Z)
+        : cfg.layout === 6
+          ? Math.min(4, 3.8 / Z)
+          : w.indoor
+            ? Math.min(4.4, 3.2 / Z)
+            : 18 / Z;
     eye.z += 0.01;
   }
   let smooth =
@@ -1144,12 +1370,61 @@ function draw(dt, input) {
       : 1 - Math.exp(-dt * (3 + cfg.tracking * 0.22));
   if (running && cfg.cam === 0 && !snap)
     camera.position.addScaledVector(fw, s.v * Math.min(0.035, dt));
+  if (running && !b && (w.site || w.relief) && cfg.cam === 0) {
+    const h = (x, z) => elevation(cfg.layout, x, z, w.extent);
+    eye.y = Math.max(
+      h(eye.x, eye.z) + 0.23,
+      eye.y + h(eye.x, eye.z) - h(s.x, s.z),
+    );
+    look.y += h(look.x, look.z) - h(s.x, s.z);
+  }
   camera.position.lerp(eye, smooth);
   aim.copy(look);
+  if (running && w.site && (cfg.cam === 0 || cfg.cam === 3)) {
+    // Keep the chase view clear of pillars and low overhead structures.
+    if (
+      (cfg.layout === 5 || cfg.layout === 6) &&
+      Math.abs(pos.x) < 3 &&
+      Math.abs(pos.z) < 25 &&
+      cfg.cam === 3
+    )
+      camera.position.y = Math.min(camera.position.y, 3.5);
+    if (cfg.cam === 0)
+      for (let o of w.objects) {
+        let x = camera.position.x - pos.x,
+          z = camera.position.z - pos.z;
+        let r = o.r || Math.min(o.a, o.b),
+          t = clamp(
+            ((o.x - pos.x) * x + (o.z - pos.z) * z) / (x * x + z * z + 0.001),
+            0,
+            1,
+          );
+        if (
+          t > 0.05 &&
+          Math.hypot(pos.x + t * x - o.x, pos.z + t * z - o.z) < r + 0.14
+        ) {
+          let f = Math.max(
+            0.18,
+            t - (r + 0.16) / Math.max(0.1, Math.hypot(x, z)),
+          );
+          camera.position.x = pos.x + x * f;
+          camera.position.z = pos.z + z * f;
+          camera.position.y = Math.max(camera.position.y, pos.y + 0.55);
+          aim.copy(pos);
+          aim.y += 0.09 * unit;
+        }
+      }
+  }
   if (running && cfg.cam === 0) {
     let delta = camera.position.clone().sub(pos);
     if (delta.length() < 0.55 * unit) camera.position.copy(eye);
-    camera.position.y = Math.max(camera.position.y, pos.y + 0.18 * unit);
+    camera.position.y = Math.max(
+      camera.position.y,
+      (!b && (w.site || w.relief)
+        ? elevation(cfg.layout, camera.position.x, camera.position.z, w.extent)
+        : pos.y) +
+        0.18 * unit,
+    );
   }
   w.globe.position.copy(camera.position);
   camera.lookAt(aim);
@@ -1195,12 +1470,9 @@ function loop(now) {
     requestAnimationFrame(loop);
     return;
   }
-  let input = read();
-  if (
-    !cfg.boat &&
-    running &&
-    (keys.has("ShiftLeft") || keys.has("ShiftRight"))
-  ) {
+  let walking = running && isWalking(),
+    input = read(walking);
+  if (!cfg.boat && running && keys.has("KeyQ")) {
     if (
       keys.has("KeyW") ||
       keys.has("ArrowUp") ||
@@ -1227,7 +1499,7 @@ function loop(now) {
       else if (menu === "Paused") play();
       else if (menu === "Drive" || menu === "Finish") restart();
     } else if (running && pressed(3)) {
-      cfg.cam = (cfg.cam + 1) % 4;
+      cfg.cam = (cfg.cam + 1) % cams.length;
       save();
       snap = true;
     } else if (running && pressed(2)) restart();
@@ -1244,6 +1516,18 @@ function loop(now) {
       pad?.buttons[13]?.pressed
     )
       zoom(Math.exp(-dt * 1.45));
+    let dx = walking ? Number(keys.has("KeyD")) - Number(keys.has("KeyA")) : 0,
+      dy = walking ? Number(keys.has("KeyW")) - Number(keys.has("KeyS")) : 0;
+    if (pad?.mapping === "standard" && pad.buttons[5]?.pressed) {
+      if (!useDriver() && cfg.cam !== 1) cfg.cam = 4;
+      dx = Math.abs(pad.axes[2]) > 0.13 ? pad.axes[2] : 0;
+      dy = Math.abs(pad.axes[3]) > 0.13 ? -pad.axes[3] : 0;
+    }
+    moveDriver(operator, w, s, dy, dx, dt, cfg.timed);
+    if (operator.walking) {
+      stand.copy(operator.feet);
+      stand.y += 1.66;
+    }
     if (requireNeutral) {
       if (Math.abs(input[1]) < 0.1) requireNeutral = false;
       else {
@@ -1263,6 +1547,13 @@ function loop(now) {
         1 / 120,
         cfg.timed,
       );
+      s.person = {
+        feet: operator.feet.toArray(),
+        phase: operator.phase,
+        amount: operator.amount,
+        right: operator.right,
+        forward: operator.forward,
+      };
       sample(s, input);
       if (!cfg.timed) coach();
       acc -= 1 / 120;
@@ -1283,4 +1574,5 @@ onresize();
 load();
 connect(pads().find((p) => p.id === localStorage.lastPad));
 show();
+if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) visit(0);
 requestAnimationFrame(loop);

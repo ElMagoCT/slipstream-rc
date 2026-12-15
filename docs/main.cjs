@@ -17,7 +17,15 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
-  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (
+      /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}(&t=[0-9]+s)?$/.test(
+        url,
+      )
+    )
+      require("electron").shell.openExternal(url);
+    return { action: "deny" };
+  });
   w.webContents.on("will-navigate", (e) => e.preventDefault());
   w.webContents.on("before-input-event", (e, k) => {
     if (k.key === "F11" && k.type === "keyDown")

@@ -193,8 +193,18 @@ for (let speed of [6, 19]) {
   w.width = 10;
   w.road = [{ p: { x: 2, z: 5 } }];
   s.v = speed;
-  for (let i = 0; i < 200; i++)
+  let flipped = false,
+    peak = 0;
+  for (let i = 0; i < 200; i++) {
     step(s, w, false, power, [0, -1, false], 1 / 120, false);
-  assert(speed === 6 ? !s.crash && s.v === 0 : s.crash === "Flipped");
+    flipped ||= s.crash === "Flipped";
+    peak = Math.max(peak, Math.abs(s.pitch));
+  }
+  console.log("Brake test", speed, peak, s.crash, s.tumble);
+  assert(
+    speed === 6
+      ? !flipped && s.v === 0
+      : flipped && peak > Math.PI && !s.tumble,
+  );
 }
 console.log("Brake, reverse, timeout and pitch tests passed");

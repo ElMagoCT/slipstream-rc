@@ -13,7 +13,7 @@ export function boulders(scene, field) {
     for (let [a, h] of [
       [1, -0.002],
       [1, 0],
-      [0.24, 1],
+      [r.crown, 1],
     ]) {
       for (let [x, z] of [
         [1, 0.399],
@@ -47,6 +47,7 @@ export function boulders(scene, field) {
     geo.computeVertexNormals();
     let rock = new T.Mesh(geo, colors[Math.floor(r.t * 3) % 4]);
     rock.position.set(r.x, r.y, r.z);
+    rock.rotation.y = r.t;
     group.add(rock);
   }
   batch(group);

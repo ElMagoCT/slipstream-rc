@@ -99,7 +99,9 @@ export function radio() {
     radio();
   };
   q("details").textContent = p
-    ? "Center the controls, then map each direction. Settings save for this device."
+    ? p.mapping === "standard"
+      ? "Left stick steers. RT accelerates. LT brakes, then release and squeeze again to reverse. Check both meters below."
+      : "Center the controls, then map each direction. Settings save for this device."
     : "W / S accelerate and brake or reverse. A / D steer. Space slides the truck. For a USB radio, use joystick mode and press a button to detect it.";
   if (!p) return;
   q("mapping").innerHTML =

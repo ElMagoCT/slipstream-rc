@@ -51,7 +51,7 @@ export function resize(res) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * res);
   renderer.setSize(innerWidth, innerHeight);
 }
-export function build(boat, layout, color, spec) {
+export function build(boat, layout, color, spec, track = 0) {
   const site = sites[layout],
     indoor = layout === 4,
     extent = site?.extent || [1, 1, 1.75, 2.4, 1][layout];
@@ -113,6 +113,7 @@ export function build(boat, layout, color, spec) {
     layout,
     extent,
     indoor,
+    track,
   );
   const pier = boat ? dock(scene, gates[0].p) : null;
   let stones =

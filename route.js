@@ -2,9 +2,104 @@ import { sites } from "./sites";
 import * as T from "three";
 import { route } from "./courses";
 const V = T.Vector3;
-export function courseData(boat, layout, extent, indoor) {
+export function tracks(layout) {
+  return [
+    "Full circuit",
+    "Reverse",
+    [
+      "Club oval",
+      "West loop",
+      "Quarry sprint",
+      "North sprint",
+      "Bridge loop",
+      "Lawn slalom",
+      "Fountain loop",
+      "East bowl",
+      "Outer loop",
+    ][layout],
+    ...([5, 6].includes(layout) ? ["Campus link"] : []),
+  ];
+}
+function shortCourse(layout, coords) {
+  switch (layout) {
+    case 4:
+      return [...route.slice(0, 13), [-7.3, 1.5], [-8.7, 3]];
+    case 5:
+      return [
+        [-46, 2],
+        [-25, 2],
+        [-23, -10],
+        [-38, -13],
+        [-30, -24],
+        [-28, -36],
+        [-52, -36],
+        [-57, -27],
+        [-47, -22],
+        [-55, -14],
+        [-60, -6],
+      ];
+    case 6:
+      return [
+        [6, 0],
+        [7, -7],
+        [12, -9],
+        [16, -6],
+        [17, 2],
+        [16, 8],
+        [11, 9],
+        [6, 7],
+      ];
+    case 7:
+      return [...coords.slice(0, 6), [18, 25], [-21, 31]];
+    case 8:
+      return [...coords.slice(0, 10), [-35, 0], [-33, 13]];
+    case 1:
+      return [
+        [0, 10],
+        [5, 6],
+        [0, -1],
+        [-8, -8],
+        [-16, -4],
+        [-12, 5],
+        [-7, 9],
+      ];
+    case 2:
+      return [
+        [0, 10],
+        [9, 10],
+        [15, 6],
+        [10, 1],
+        [4, 3],
+        [-2, 1],
+        [-9, 5],
+        [-7, 9],
+      ];
+    case 3:
+      return [
+        [0, 10],
+        [11, 9],
+        [15, 5],
+        [10, -1],
+        [1, 2],
+        [-8, -2],
+        [-14, 4],
+        [-10, 9],
+      ];
+    default:
+      return [
+        [0, 10],
+        [11, 9],
+        [14, 4],
+        [9, -2],
+        [-8, -2],
+        [-14, 4],
+        [-10, 9],
+      ];
+  }
+}
+export function courseData(boat, layout, extent, indoor, track = 0) {
   const site = sites[layout];
-  const coords = site
+  let coords = site
     ? site.path
     : indoor
       ? route
@@ -58,6 +153,24 @@ export function courseData(boat, layout, extent, indoor) {
                 [-17, -4],
                 [-14, 6],
               ];
+  if (track === 1) coords = [coords[0], ...coords.slice(1).reverse()];
+  if (track === 2) coords = shortCourse(layout, coords);
+  if (track === 3) {
+    const path = [
+      [-46, 2],
+      [-30, 1],
+      [-18, 0],
+      [-8, 0],
+      ...sites[6].path.slice(1),
+      [-17, 10],
+      [-24, 20],
+      [-40, 31],
+      [-58, 24],
+      [-57, 10],
+    ];
+    const pivot = layout === 6 ? 3 : 0;
+    coords = path.slice(pivot).concat(path.slice(0, pivot));
+  }
   let curve = new T.CatmullRomCurve3(
       coords.map(
         ([x, z]) =>
@@ -72,7 +185,7 @@ export function courseData(boat, layout, extent, indoor) {
     N = site
       ? site.count
       : indoor
-        ? route.length
+        ? coords.length
         : layout === 2
           ? 36
           : layout === 3
@@ -85,6 +198,11 @@ export function courseData(boat, layout, extent, indoor) {
       : indoor
         ? 0.46
         : (boat ? 5.2 : 3.5) * Math.sqrt(extent);
+  if (track === 2 && !indoor) N = Math.max(12, Math.round(N * 0.65));
+  if (track === 3) {
+    N = 36;
+    width = 1.12;
+  }
   function at(t) {
     let p = curve.getPointAt(t),
       d = curve.getTangentAt(t);
@@ -93,9 +211,9 @@ export function courseData(boat, layout, extent, indoor) {
   let gates = Array.from({ length: N }, (_, i) => at(i / N)),
     road = Array.from({ length: 360 }, (_, i) => at(i / 360));
   if (indoor)
-    gates = route.map(([x, z], i) => {
-      let last = route[(i + N - 1) % N],
-        next = route[(i + 1) % N];
+    gates = coords.map(([x, z], i) => {
+      let last = coords[(i + N - 1) % N],
+        next = coords[(i + 1) % N];
       let d = new V(next[0] - last[0], 0, next[1] - last[1]).normalize();
       return {
         p: new V(x, 0, z),

@@ -421,6 +421,19 @@ export function model(boat, color, k, hull = {}) {
           -0.056,
         ).rotation.x = Math.PI / 2;
     }
+    if (hull.name === "TRX-4 Sport") {
+      for (const d of [-1, 1]) {
+        rod(dark, [d * 0.104, 0.29, 0.17], [d * 0.104, 0.301, -0.11], 0.008);
+        box(steel, d * 0.129, 0.097, 0, 0.021, 0.012, 0.24);
+      }
+      box(dark, 0, 0.297, 0.052, 0.227, 0.012, 0.145);
+      box(steel, 0, 0.11, -0.297, 0.23, 0.024, 0.024);
+    }
+    if (hull.name === "Typhon 6S BLX") {
+      for (const d of [-1, 1])
+        box(paint, d * 0.153, 0.256, 0.265, 0.009, 0.056, 0.104).rotation.x =
+          -0.2;
+    }
     for (let { pivot, wheel } of wheels) {
       pivot.position.x =
         (Math.sign(pivot.position.x) * hull.track) / (2 * hull.scale);

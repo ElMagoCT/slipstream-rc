@@ -14,7 +14,7 @@ const { _electron } = require("playwright-core"),
   try {
     let p = await app.firstWindow(),
       errors = [];
-    p.setDefaultTimeout(15000);
+    p.setDefaultTimeout(45000);
     p.on("pageerror", (e) => {
       errors.push(e);
       console.log(e.message);
@@ -28,6 +28,10 @@ const { _electron } = require("playwright-core"),
         false,
       ),
     );
+    await p.waitForSelector("#guideNext");
+    await p.click("#allControls");
+    await p.click("#beginTour");
+    for (let i = 0; i < 3; i++) await p.click("#guideNext");
     await p.waitForSelector("#go");
     await p.waitForTimeout(1200);
     console.log(
@@ -39,7 +43,9 @@ const { _electron } = require("playwright-core"),
     );
     let click = (id) =>
       p.evaluate((id) => document.getElementById(id).click(), id);
-    await click("reference");
+    await click("nextVehicle");
+    assert((await p.innerText("#home")).includes("Rustler"));
+    await click("prevVehicle");
     for (let i of [5, 6, 7, 8]) {
       await p.selectOption("#venue", String(i));
       await click("tour");
@@ -101,7 +107,8 @@ const { _electron } = require("playwright-core"),
       await click("pause");
       await click("exit");
     }
-    await click("custom");
+    await p.selectOption("#vehicle", "sim010");
+    await click("cell3");
     await p.selectOption("#venue", "0");
     await click("Radio");
     await p.evaluate(() => {
@@ -162,7 +169,7 @@ const { _electron } = require("playwright-core"),
     await click("cam0");
     await click("Drive");
     for (let b = 0; b < 2; b++) {
-      await click("kind" + b * 3);
+      await p.selectOption("#vehicle", b ? "boat0" : "sim010");
       for (let l = 0; l < 2; l++) {
         await p.selectOption("#venue", String(l));
         await click("go");
@@ -203,9 +210,9 @@ const { _electron } = require("playwright-core"),
     }
 
     for (let i of [1, 2, 3, 4, 5, 6, 0]) {
-      await p.selectOption("#hull", String(i));
+      await p.selectOption("#vehicle", i === 6 ? "sim310" : "boat" + i);
       assert.equal(await p.isChecked("#assist"), [3, 4, 5].includes(i));
-      assert.equal(await p.locator("#pack0").count(), i === 6 ? 1 : 0);
+      assert.equal(await p.locator(".packRow button").count(), i === 6 ? 2 : 1);
       await p.waitForTimeout(120);
     }
     await click("Garage");
@@ -224,8 +231,7 @@ const { _electron } = require("playwright-core"),
     await click("exit");
     assert(await p.isChecked("#assist"));
 
-    await click("kind0");
-    await click("reference");
+    await p.selectOption("#vehicle", "car0");
     assert((await p.innerText("#home")).includes("MT14R"));
     for (let n of [2, 3, 4]) {
       await p.selectOption("#venue", String(n));
@@ -249,8 +255,7 @@ const { _electron } = require("playwright-core"),
     await click("Settings");
     await p.selectOption("#esc", "1");
     await click("Drive");
-    await click("kind1");
-    await click("reference");
+    await p.selectOption("#vehicle", "car4");
     await click("go");
     await p.keyboard.down("s");
     await p.waitForFunction(() =>

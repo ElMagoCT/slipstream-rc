@@ -4,12 +4,12 @@ import { vehicle } from "./vehicles";
 import { step, reset } from "./sim";
 import { courseData } from "./route";
 import { stoneField, indoorFloor } from "./courses";
-function test(layout, k, real) {
+function test(layout, k, real, track = 0) {
   let boat = k === 3,
     indoor = layout === 4,
     extent = sites[layout]?.extent || [1, 1, 1.75, 2.4, 1][layout],
     w = {
-      ...courseData(boat, layout, extent, indoor),
+      ...courseData(boat, layout, extent, indoor, track),
       site: sites[layout],
       objects: siteObjects(layout),
       relief: !sites[layout] && !boat && !indoor,
@@ -43,18 +43,42 @@ function test(layout, k, real) {
       }
     }
     let p =
-      w.road[(idx + (indoor ? 3 : layout === 6 ? 5 : boat ? 6 : 5)) % 360].p;
+      w.road[
+        (idx +
+          (indoor || (track && layout === 7)
+            ? 3
+            : layout === 6
+              ? 5
+              : boat
+                ? 6
+                : 5)) %
+          360
+      ].p;
     let angle = Math.atan2(p.x - s.x, s.z - p.z) + s.yaw;
     let a =
       Math.atan2(Math.sin(angle), Math.cos(angle)) * (indoor ? 1.18 : 1.65) +
       s.rate * (boat ? 0.17 : 0.05);
+    // Brake before the steep downhill hairpin on the reverse ridge.
+    const downhill = layout === 7 && track === 1 && idx >= 288 && idx < 320;
     let gas = indoor
       ? 0.57
       : Math.min(
           1,
           Math.max(
             0,
-            ((layout === 6 ? 3.4 : layout >= 7 ? 5 : boat ? 6 : 7) - s.v) * 1.4,
+            ((downhill
+              ? 2.8
+              : layout === 5 && track === 2
+                ? 4
+                : layout === 6
+                  ? 3.4
+                  : layout >= 7
+                    ? 5
+                    : boat
+                      ? 6
+                      : 7) -
+              s.v) *
+              1.4,
           ),
         );
     step(
@@ -64,7 +88,11 @@ function test(layout, k, real) {
       { grip: 100, brake: 88, power: 100, lock: 82 },
       [
         Math.min(1, Math.max(-1, a)),
-        layout === 7 && s.v > 5.2 ? -Math.min(0.45, (s.v - 5.2) * 0.4) : gas,
+        downhill && s.v > 3
+          ? -Math.min(0.82, (s.v - 3) * 0.9)
+          : layout === 7 && s.v > 5.2
+            ? -Math.min(0.45, (s.v - 5.2) * 0.4)
+            : gas,
         false,
       ],
       1 / 120,
@@ -74,6 +102,7 @@ function test(layout, k, real) {
   if (!s.finish || s.penalty > 0)
     throw Error("Lap failed on course " + layout + " at gate " + s.next);
   console.log(
+    track,
     layout,
     k,
     real,
@@ -93,3 +122,13 @@ for (let l = 0; l < 4; l++) {
 for (let k = 0; k <= 2; k++) for (let r of [true, false]) test(4, k, r);
 
 for (let n = 5; n <= 8; n++) test(n, 0, true);
+
+if (process.argv.includes("--tracks")) {
+  for (const track of [1, 2]) {
+    for (let i = 0; i < 9; i++) {
+      test(i, 0, true, track);
+      if (i < 4) test(i, 3, false, track);
+    }
+  }
+  for (const i of [5, 6]) test(i, 0, true, 3);
+}

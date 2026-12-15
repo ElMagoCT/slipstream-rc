@@ -2,13 +2,16 @@ import { resolveContact, siteSurface, elevation } from "./sites";
 import { axles } from "./axles";
 import { transmission } from "./vehicles";
 import { recovery } from "./fleet";
-import { ground, shore } from "./terrain";
+import { ground, shore, rampHeight } from "./terrain";
 export const clamp = (n, a = -1, b = 1) => Math.max(a, Math.min(b, n));
 export const mix = (a, b, k) => a + (b - a) * k;
 export function reset(w) {
   const { p, a } = w.gates[0];
   return {
     height: w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
+    landingAngle: null,
+    tumble: 0,
+    scrub: 0,
     extraSpin: 0,
     motor: 0,
     bite: 1,
@@ -210,6 +213,72 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   if (s.crash) {
     if (boat && recovery(s, w, tune.auto, h, gas)) return;
+    if (!boat && s.landingAngle !== null) {
+      // Rotate the last fraction of a turn into the resting contact.
+      s[s.tip] = mix(s[s.tip], s.landingAngle, 1 - Math.exp(-h * 17));
+      s.v *= Math.exp(-h * 8);
+      s.side *= Math.exp(-h * 8);
+      if (Math.abs(s[s.tip] - s.landingAngle) < 0.015) {
+        if (!s.landingAngle) {
+          s.crash = null;
+          s.pr = s.rr = 0;
+          s.support = s.height;
+          s.roll = s.pitch = 0;
+        }
+        s.landingAngle = null;
+      }
+      return;
+    }
+    if (!boat && s.tumble > 0) {
+      // Resolve repeated edge impacts. Each half-turn sheds angular energy.
+      const axis = s.tip,
+        a = s[axis],
+        sign = s.sign,
+        before = Math.floor(Math.abs(a) / Math.PI);
+      const floor = ground(w, x, z, timed);
+      s.vy -= 9.81 * h;
+      s.height += s.vy * h;
+      const hit = s.height <= floor;
+      if (hit) {
+        s.height = floor;
+        s.vy = Math.max(0, -s.vy * 0.24 - 0.12);
+        const r = Math.max(0.05, track * 0.48);
+        const gx =
+          (ground(w, x + r, z, timed) - ground(w, x - r, z, timed)) / (2 * r);
+        const gz =
+          (ground(w, x, z + r, timed) - ground(w, x, z - r, timed)) / (2 * r);
+        s.v += h * 9.81 * clamp(sn * gx + cs * gz);
+        s.side += h * 9.81 * clamp(-cs * gx + sn * gz);
+      }
+      const drag = Math.exp(-(hit ? 3.7 : 0.1) * h);
+      s.v *= drag;
+      s.side *= drag;
+      s.x += (-sn * s.v + cs * s.side) * h;
+      s.z += (-cs * s.v - sn * s.side) * h;
+      if (w.site) resolveContact(s, w, x, z);
+      const bounds =
+        w.site?.bounds ||
+        (w.indoor
+          ? [-12.2, 12.2, -6.8, 6.8]
+          : [-71 * m, 71 * m, -69 * m, 69 * m]);
+      s.x = clamp(s.x, bounds[0], bounds[1]);
+      s.z = clamp(s.z, bounds[2], bounds[3]);
+      s[axis] += sign * s.tumble * h;
+      s.tumble *= Math.exp(-h * (hit ? 1.85 : 0.12));
+      if (hit && Math.floor(Math.abs(s[axis]) / Math.PI) > before) {
+        s.vy += Math.min(1.5, s.tumble * track * 0.21);
+        s.tumble *= 0.76;
+      }
+      if (hit && s.tumble < 3.8) {
+        s.tumble = 0;
+        s.air = false;
+        s.vy = 0;
+        const turns = Math.max(1, Math.round(Math.abs(s[axis]) / Math.PI));
+        s[axis] -= sign * 2 * Math.PI * Math.floor(turns / 2);
+        s.landingAngle = turns % 2 ? sign * Math.PI : 0;
+      }
+      return;
+    }
     let axis = s.tip === "pitch" ? "pitch" : "roll",
       d = s.sign;
     s[axis] = mix(s[axis], d * Math.PI, 1 - Math.exp(-h * 6));
@@ -263,6 +332,22 @@ export function step(s, w, boat, tune, input, h, timed) {
     const mu =
       grip * (loose ? 1.08 : w.indoor ? 1.38 : 1.22) * (crawl ? 1.25 : 1);
     limit = (mu * normal * contact) / mass;
+    // Cross-axle twist and side slope consume the same tire budget as drive.
+    const obstacle = w.stones && (w.indoor ? z < -3.35 : Math.abs(z) < 2.75);
+    if (obstacle) {
+      const cross = Math.abs(Math.sin(s.bank)) * 9.81;
+      const steep = clamp((Math.abs(s.grade) - 0.27) * 2.25, 0, 1);
+      const uneven = clamp((1 - contact) * 3, 0, 1);
+      const stress = clamp(steep * 0.58 + uneven * 0.52 + cross * 0.042, 0, 1);
+      const spin = clamp((Math.abs(gas) - 0.38) * 1.62, 0, 1);
+      s.scrub = mix(
+        s.scrub,
+        stress * spin,
+        1 - Math.exp(-h * (spin > 0 ? 12 : 4)),
+      );
+      limit *= 1 - (loose ? 0.45 : 0.32) * s.scrub;
+      limit *= Math.sqrt(Math.max(0.18, 1 - (cross / Math.max(1, limit)) ** 2));
+    } else s.scrub = 0;
   }
   let braking = brakeOnly || (gas * s.v < 0 && speed > 0.12);
   let thrust =
@@ -326,7 +411,7 @@ export function step(s, w, boat, tune, input, h, timed) {
       : Math.max(0, (Math.abs(thrust) - capacity) / Math.max(1, capacity));
   s.slip = mix(
     s.slip,
-    clamp(demand * 1.3, 0, 1),
+    clamp(demand * 1.3 + (rock ? s.scrub * 0.62 : 0), 0, 1),
     1 - Math.exp(-h * (demand > 0 ? 11 : 6)),
   );
   let force =
@@ -340,7 +425,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     force - drag - (boat ? 0.16 : s.off && !rock ? 0.32 : 0.055) * s.v - slope;
   if (rock && !s.air) {
     accel -= s.v * (crawl ? 0.12 : 0.34);
-    if (low && gas && !braking)
+    if (low && gas && !braking && !w.stones)
       accel += clamp(slope, -2, 2) * Math.abs(gas) * (1 - s.slip);
   }
   if (slide && !boat) accel -= s.v * 2.4;
@@ -446,7 +531,7 @@ export function step(s, w, boat, tune, input, h, timed) {
 
   if (!s.air && !boat && rock) {
     let hill = Math.abs(Math.sin(s.bank));
-    if (hill * 9.81 < lateral && Math.abs(s.side) < 0.65)
+    if (hill * 9.81 < lateral && Math.abs(s.side) < 0.65 && s.scrub < 0.26)
       s.side *= Math.exp(-h * (crawl ? 75 : 24));
     if ((crawl || low) && !gas && !s.v && hill * 9.81 < lateral) s.side = 0;
   }
@@ -528,7 +613,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     }
   } else {
     // Damped suspension with static sag. Contact force cannot pull the chassis down.
-    const stroke = (crawl ? 0.048 : 0.033) * scale,
+    const stroke = (w.spec.stroke??(crawl ? 0.048 : 0.033)) * scale,
       omega = (crawl ? 31 : 38) / Math.sqrt(scale);
     const slopeSpeed = clamp((floor - s.support) / h, -9, 9);
     s.support = floor;
@@ -556,13 +641,56 @@ export function step(s, w, boat, tune, input, h, timed) {
       s.height = floor - stroke;
       s.vy = slopeSpeed + Math.max(0, closing) * 0.055;
     }
+    // At the foot of a launch ramp the damper can kick the chassis
+    // above the plane in a single step. Keep the tires on the rising face
+    // while they are in contact, then release along its tangent at the lip.
+    if (!timed && !wasAir && w.jumps?.length && rampHeight(w, s.x, s.z) > 0) {
+      const slope = Math.tan(s.grade) * s.v + Math.tan(s.bank) * s.side;
+      const prior = Math.tan(prevGrade) * s.v + Math.tan(prevBank) * s.side;
+      if (prior > 0.5 && slope < prior * 0.55 && speed > 2.2) {
+        s.vy = clamp(prior, 0, 9);
+        s.height = Math.max(s.height, floor + stroke * 0.64);
+        normal = 0;
+      } else if (slope > 0.1 && speed > 1) {
+        s.vy = Math.min(s.vy, slope * 1.03);
+        s.height = Math.min(floor + stroke * 0.3, s.height);
+      }
+    }
     if (!wasAir) s.freeSpin = clamp(speed / top, 0, 1);
     s.air = normal === 0 && s.height > floor + stroke * 0.6;
     if (s.air) {
+      if (!wasAir) {
+        // Resolve the ramp tangent into horizontal and vertical velocity once.
+        const rise = clamp(
+          Math.max(0, Math.sin(prevGrade) * s.v + Math.sin(prevBank) * s.side),
+          0,
+          9,
+        );
+        const takeoff = Math.max(
+          0,
+          Math.min(s.vy, Math.hypot(s.v, s.side) * 0.84),
+        );
+        s.vy = Math.min(Math.max(takeoff, rise), Math.hypot(s.v, s.side) * 0.9);
+        const ratio = Math.sqrt(
+          Math.max(0, 1 - s.vy ** 2 / Math.max(0.001, s.v ** 2 + s.side ** 2)),
+        );
+        s.v *= ratio;
+        s.side *= ratio;
+      }
       s.grade = prevGrade;
       s.bank = prevBank;
     } else {
       if (wasAir) {
+        // Normal landing speed relative to the downslope controls rebound.
+        const impact = Math.max(0, closing);
+        const skew = Math.sin(s.pitch - s.grade);
+        s.pr -= skew * impact * 1.5;
+        if (impact > 2.6 && s.height <= floor + stroke) {
+          s.vy =
+            slopeSpeed +
+            clamp(((impact - 2.6) * 0.21 * 100) / (tune.damping || 100), 0, 2);
+          s.height = Math.max(s.height, floor);
+        }
         s.bounce = -Math.min(0.85, Math.max(0, closing) * 0.13);
         s.rr += Math.sin(s.roll - s.bank) * Math.max(0, closing) * 1.1;
         s.v *=
@@ -690,6 +818,15 @@ export function step(s, w, boat, tune, input, h, timed) {
   if (Math.abs(s.roll) > 1.33 || Math.abs(s.pitch) > 1.46) {
     s.tip = Math.abs(s.roll) > 1.33 ? "roll" : "pitch";
     s.sign = Math.sign(s[s.tip]);
+    if (!boat)
+      s.tumble = clamp(
+        4 +
+          Math.abs(s.tip === "roll" ? s.rr : s.pr) * 0.54 +
+          (s.tip === "roll" ? Math.abs(s.side) + 0.26 * speed : speed * 0.63) /
+            Math.sqrt(scale),
+        4,
+        30,
+      );
     s.crash = boat ? "Capsized" : s.tip === "roll" ? "Rolled over" : "Flipped";
   }
   s.stunt =

@@ -1,3 +1,4 @@
+import { models, selectModel, setupModel } from "./catalog";
 import { measurements, profiles } from "./measure";
 console.table(
   profiles.map((p) =>
@@ -9,17 +10,18 @@ console.table(
   ),
 );
 import assert from "node:assert/strict";
-import { vehicle } from "./vehicles";
-import { spec } from "./terrain";
-import { marine } from "./fleet";
 const stock = { power: 100, lock: 82, grip: 100, brake: 88 };
-const all = profiles.slice(0, 9);
-for (let k = 0; k < 4; k++)
-  for (let size = 0; size < 3; size++)
-    for (let pack = 0; pack < 4; pack++) {
-      const p = spec(k, size, pack);
-      all.push(p.boat ? marine(p, 6) : vehicle(p, false));
-    }
+const all = [];
+const cfg = { layout: 5 };
+for (const m of models)
+  for (const cells of m.options) {
+    const selected = selectModel(cfg, m.id, cells);
+    const p = setupModel(cfg, selected);
+    assert.equal(p.cells, cells);
+    assert(p.mass > 0 && p.track > 0 && p.wb > 0);
+    all.push(p);
+  }
+assert.equal(all.length, 63);
 let errors = [];
 for (const profile of all) {
   const r = measurements(profile);

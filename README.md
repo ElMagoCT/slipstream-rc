@@ -20,6 +20,14 @@ On Windows, extract the whole ZIP and run **Slipstream RC.exe** from its folder.
 
 ## First session
 
+Open **? → Quick tour** to replay the welcome guide. **? → Controls** shows keyboard and Xbox mappings. For a standard controller, focus the game in Chrome and press a button, then check the two live meters in **Radio**. If you previously selected Keyboard, choose your controller in the device list.
+
+Use the arrows beside the vehicle name or the controller bumpers to browse. The name opens the full list. Each of the 36 entries has a fixed scale or hull length. Sport and XR are fictional training models covering 2S/3S and 4S/6S at each scale. These combinations are simulation scenarios only. Battery choices and best times are remembered by model and setup.
+
+Choose a **Map** and then a **Track**. Full circuit retains the original route. Reverse changes the direction and gate order. Each map also has a shorter route. Both Brophy locations offer **Campus link**, which passes through both areas with a different start at each. Lawn slalom is an original practice course. Select Time trial to see sector boards on land. Use the D-pad left and right to change tracks on the home screen.
+
+In Crawl Hall, approach the center of the rock lane first. The outer lines add larger boulders with steep faces. In the outdoor parks, the taller rock clusters are on both flanks of the dirt trail. Ease off when the slip meter climbs. A tumble can end on the wheels, so wait for the vehicle to settle before using recovery.
+
 Each run starts in first person on a raised driver stand. The camera follows your vehicle and zooms in gradually as it moves away. Scroll to adjust framing or press **0** to reset zoom. To keep a constant field of view, enable **Fixed zoom in driver views** under Settings.
 
 Hold **Shift + WASD** to walk. While you walk, the arrow keys and a connected radio still drive the vehicle. Release Shift and press WASD again to drive. On water courses you can move along the dock. Press **H** to return to the stand without moving the vehicle. **O** switches between first person and shoulder view. **C** cycles cameras for this run. Use Settings to change the default for future runs.
@@ -53,7 +61,7 @@ Zoom is remembered separately for each camera. In Time trial, recovery restarts 
 
 **Garage → Compare runs** runs the stock and current setups through the same simulated launch, braking and cornering tests. The launch lasts 12 seconds. The braking test starts from a common speed for each vehicle, capped at 36 km/h. The turn lasts two seconds with 45% steering and 38% throttle. The results describe this simulation only. The straight-line targets for the MT14R, Mini-B and [Blackjack 24 V2](https://www.horizonhobby.com/product/pro-boat-blackjack-24-v2-catamaran-brushless-rtr-heat-wave-visual/PRB08049.html) are based on published speeds. They cannot verify the rest of the handling.
 
-Choose Truck → Brophy · MT14R for the club setup. For a first precision lap, select Crawl Hall 02, Free drive and Chase. Low range engages automatically indoors. Follow the gates over the bridge, rollers, side slopes and rocks. Each contact adds two seconds, with a brief cooldown.
+Choose Jyscend / JIUSI · MT14R for the club setup. For a first precision lap, select Crawl Hall 02, Free drive and Chase. Low range engages automatically indoors. Follow the gates over the bridge, rollers, side slopes and rocks. Each contact adds two seconds, with a brief cooldown.
 
 All cars can crawl. Tap L below 5 km/h to change range. Watch the slip indicator on loose ground. Ease off and try a different line if the tires spin. Q reduces keyboard throttle to 55% and steering to 65%. Garage lets you set front weight bias, added weight and shock damping.
 
@@ -78,6 +86,9 @@ The videos provide visual references. Motor response, tire forces, hull angles a
 | Truck | [Brophy RC Club Jyscend 1/14 4WD on the JIUSI MT14R platform](https://github.com/ElMagoCT/brophy-rc-club/blob/main/car/index.html) | 195 mm |
 | Buggy | [Losi Mini-B brushless 2WD](https://www.losi.com/product/losi-1-16-mini-b-2s-2wd-rtr-brushless-buggy-battery-and-charger-included-red/LOS01024T1.html) | 191 mm |
 | Crawler | [Axial SCX24 Deadbolt](https://www.axialadventure.com/product/axial-1-24-scx24-deadbolt-4wd-rock-crawler-brushed-rtr/AXI90081.html) | 133.5 mm |
+| Stadium truck | [Traxxas Rustler 4X4 VXL](https://www.rcadventuresllc.com/collections/traxxas-rtr-vehicles/products/rustler-4x4-vxl) · [desert run](https://www.youtube.com/watch?v=rM1ohQZvsN0&t=24s) | 295 mm |
+| Trail crawler | [Traxxas TRX-4 Sport](https://www.trx4.de/karosserie-EN.php) · [rock climb](https://www.youtube.com/watch?v=vHoERA2vA1E&t=26s) | 312 mm |
+| Buggy | [ARRMA Typhon 6S BLX](https://www.youtube.com/watch?v=XNqwl3vVuu4) · [loose dirt run](https://www.youtube.com/watch?v=Gk_I5-zAZok&t=48s) | 328 mm |
 
 Only the MT14R is listed as a shared club vehicle. These are unofficial approximations using original geometry. Mass distribution, suspension, tire response and performance are estimated.
 
@@ -91,7 +102,7 @@ The new environments use [Drackenstein Quarry](https://polyhaven.com/a/drackenst
 
 Bow trim is neutral at 50%. Moving it higher raises the bow on plane. Water chop changes surface shading, pitch and roll input, and simulated propeller thrust. Payload affects acceleration and speed. The water model approximates these effects without solving fluid flow.
 
-Choose Boat, then use the model selector. Each preset remembers its color, tuning, self-righting assist and best laps. Vector keeps the adjustable hull sizes and simulated power choices. Catamarans have a tunnel between the two running surfaces and a flatter cornering response than the V hulls.
+Choose a boat from the same vehicle list. Each preset remembers its color, tuning, self-righting assist and best laps. The Vector series offers three hull sizes as separate entries. Catamarans have a tunnel between the two running surfaces and a flatter cornering response than the V hulls.
 
 In Free drive, press **T** to practice a capsize. With **Self-righting** enabled, release the throttle and let the boat settle. The assist rolls it upright in place, without resetting the lap clock. The assist is a simulator feature. Its operation can differ from the real model. Press F for manual recovery. On shore, back into deeper water first.
 
@@ -112,7 +123,7 @@ Select joystick mode on the radio, focus the game and press a controller button.
 
 ## Development
 
-Run **npm run measure** for the reference performance table and response checks across 57 configurations. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
+Run **npm run measure** for the reference performance table and response checks across 63 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
 
 Use Node.js 24 and npm on Windows. Run **npm ci**, then **npm start**. Use **npm test** for motion checks and a desktop smoke test with simulated radio input. **npm run package** builds the Windows folder. **npm run build** refreshes the browser bundle under docs for GitHub Pages.
 

@@ -1,3 +1,7 @@
+import { models, selectModel, setupModel, picker } from "./catalog";
+import { help } from "./guide";
+import { splitBoards } from "./markers";
+import { tracks } from "./route";
 import { createWake } from "./wake";
 import { placeStand, driverView, positionDriver, moveDriver } from "./driver";
 import { views, courseView } from "./tour";
@@ -5,10 +9,10 @@ import { sites, elevation } from "./sites";
 import { clearTape, sample, openReview, tape } from "./review";
 let review;
 import { comparison } from "./comparison";
-import { cars, vehicle, transmission } from "./vehicles";
+import { transmission } from "./vehicles";
 import { indoorFloor } from "./courses";
-import { fleet, marine } from "./fleet";
-import { spec, types, sizes, packs } from "./terrain";
+import { fleet } from "./fleet";
+import { sizes } from "./terrain";
 import { recover } from "./sim";
 import pace from "./pace.json";
 import * as T from "three";
@@ -40,6 +44,7 @@ let cfg = {
   zoom: [1, 1, 1, 1],
   setups: {},
   tracking: 72,
+  trackPicks: {},
   startCam: 5,
   cam: 5,
   res: 100,
@@ -50,7 +55,20 @@ let cfg = {
   ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
 };
 let operator;
+const chase = { yaw: 0, boom: 0, level: 0 };
+const shoulderAim = new V(),
+  shoulderEye = new V();
 const isWalking = () => keys.has("ShiftLeft") || keys.has("ShiftRight");
+const xbox = () => current()?.mapping === "standard";
+function defaultDevice() {
+  const list = pads();
+  if (localStorage.lastPad === "keyboard") return;
+  return (
+    list.find((p) => p.id === localStorage.lastPad) ||
+    list.find((p) => p.mapping === "standard") ||
+    list[0]
+  );
+}
 const useDriver = () => cfg.cam === 4 || cfg.cam === 5;
 // Camera shortcuts are temporary. Only Settings changes the next start.
 cfg.cam = cfg.startCam;
@@ -60,28 +78,55 @@ const shortcut = new URLSearchParams(location.search).get("course");
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) {
   cfg.layout = 5 + ["brophy", "chapel", "ridge", "garage"].indexOf(shortcut);
   cfg.kind = cfg.boat = cfg.timed = 0;
-  cfg.real[0] = true;
+  cfg.selected = "car0";
+  delete cfg.landMap;
 }
-cfg.kind = cfg.boat ? 3 : Math.min(2, cfg.kind);
-const carPreset = () => !cfg.boat && cfg.real[cfg.kind],
+let selected = selectModel(
+  cfg,
+  cfg.selected ?? (cfg.boat ? "boat" + cfg.hull : "car0"),
+);
+const carPreset = () => !!selected.car,
   boatInfo = () => fleet[cfg.hull],
-  preset = () => cfg.boat && boatInfo().length,
-  vehicleName = () =>
-    cfg.boat
-      ? boatInfo().name
-      : carPreset()
-        ? cars[cfg.kind].name
-        : types[cfg.kind],
+  vehicleName = () => selected.name,
   variant = () =>
-    carPreset()
-      ? cars[cfg.kind].name
-      : preset()
+    selected.car
+      ? selected.name +
+        (cfg.batteries[selected.id] === selected.cells
+          ? ""
+          : "-" + cfg.batteries[selected.id] + "S")
+      : cfg.boat && boatInfo().length
         ? boatInfo().id
         : [cfg.kind, cfg.size, cfg.pack].join("-"),
-  profile = () => {
-    let p = spec(cfg.kind, cfg.size, cfg.pack);
-    return cfg.boat ? marine(p, cfg.hull) : vehicle(p, carPreset());
-  };
+  profile = () => setupModel(cfg, selected);
+function choose(id, cell) {
+  selected = selectModel(cfg, id, cell);
+  save();
+  load();
+  show();
+}
+function cycle(delta) {
+  choose(
+    models[(models.indexOf(selected) + delta + models.length) % models.length]
+      .id,
+  );
+}
+let guidePage = 0,
+  alternate = false;
+function openGuide(step = 0) {
+  guidePage = step;
+  alternate = false;
+  show("Help");
+}
+function closeGuide() {
+  localStorage.setItem("guide28", "seen");
+  show(active ? "Paused" : "Drive");
+}
+function nextGuide() {
+  if (guidePage >= 2) closeGuide();
+  else openGuide(guidePage + 1);
+}
+const trackId = () => cfg.layout + "-" + Number(!!cfg.boat);
+const trackPick = () => cfg.trackPicks[trackId()] || 0;
 let practice = false,
   drillTime = 0,
   cleared = false,
@@ -123,12 +168,17 @@ const save = () => localStorage.setItem("slipSettings", JSON.stringify(cfg)),
       ...stock(),
       auto: !!(cfg.boat && boatInfo().auto),
       color: carPreset()
-        ? cars[cfg.kind].color
-        : preset()
+        ? selected.car.color
+        : cfg.boat && boatInfo().length
           ? boatInfo().color
           : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
     }),
-  bestKey = () => "pb5-" + variant() + "-" + cfg.layout;
+  bestKey = () =>
+    "pb5-" +
+    variant() +
+    "-" +
+    cfg.layout +
+    (trackPick() ? "-track" + trackPick() : "");
 let orbit = 0,
   dragX = null;
 ui.addEventListener("pointerdown", (e) => {
@@ -185,7 +235,7 @@ let fmt = (t) =>
       ":" +
       (t % 60).toFixed(3).padStart(6, "0");
 function rival() {
-  if (cfg.layout >= 2)
+  if (cfg.layout >= 2 || trackPick())
     return cfg.rival === 1 && best?.trace.length ? best : null;
   return cfg.rival === 0
     ? null
@@ -195,7 +245,8 @@ function rival() {
 }
 function load() {
   w?.dispose();
-  w = build(cfg.boat, cfg.layout, tune().color, profile());
+  w = build(cfg.boat, cfg.layout, tune().color, profile(), trackPick());
+  if (!w.boat) w.boards = splitBoards(w.scene, w);
   best = JSON.parse(localStorage.getItem(bestKey()) || "null");
   restart(false);
 }
@@ -270,7 +321,8 @@ function play() {
   menu = "";
   keys.clear();
   last = performance.now();
-  $("course").textContent = course();
+  $("course").textContent =
+    course() + (trackPick() ? " · " + tracks(cfg.layout)[trackPick()] : "");
 }
 function pause() {
   if (!running) return;
@@ -313,29 +365,6 @@ const slider = (obj, id, n, a, b, unit = "%") =>
   obj[id] +
   unit +
   "</output></label>";
-function hullMenu() {
-  return (
-    '<div class="fleet"><select aria-label="Boat model" id="hull">' +
-    fleet
-      .map(
-        (f, i) =>
-          '<option value="' +
-          i +
-          '" ' +
-          (i === cfg.hull ? "selected" : "") +
-          ">" +
-          f.brand +
-          " " +
-          f.name +
-          (f.length ? " · " + Math.round(f.length) + " mm" : " · Custom") +
-          "</option>",
-      )
-      .join("") +
-    "</select>" +
-    assist() +
-    "</div>"
-  );
-}
 function assist() {
   return (
     '<label class="assist"><input type="checkbox" id="assist" ' +
@@ -353,9 +382,17 @@ function visit(index) {
   let pts = w.road.map((a) => elevation(cfg.layout, a.p.x, a.p.z));
   ui.innerHTML =
     "<header><div class=logo>Slipstream <em>RC</em></div>" +
-    btn("returnMap", "Setup　Esc") +
+    btn("returnMap", xbox() ? "Setup　B" : "Setup　Esc") +
     '</header><footer class="panorama"><div>' +
-    tag(course() + "　 /　 " + (tour + 1) + " of " + group.length) +
+    tag(
+      course() +
+        " · " +
+        tracks(cfg.layout)[trackPick()] +
+        "　 /　 " +
+        (tour + 1) +
+        " of " +
+        group.length,
+    ) +
     "<h2>" +
     group[tour][0] +
     "</h2><p>" +
@@ -444,27 +481,9 @@ function show(page = "Drive") {
       " <em>" +
       profile().cells +
       "S</em></h1>" +
-      options("kind", ["Truck", "Buggy", "Crawler", "Boat"]) +
-      (b
-        ? hullMenu()
-        : '<div class="buildrow">' +
-          btn("custom", types[cfg.kind] + " · Custom", !carPreset()) +
-          btn(
-            "reference",
-            ["Brophy · MT14R", "Losi · Mini-B", "Axial · SCX24"][cfg.kind],
-            carPreset(),
-          ) +
-          "</div>") +
-      (preset() || carPreset()
-        ? ""
-        : "<div class=buildrow>" +
-          options("size", b ? ["47 cm", "75 cm", "99 cm"] : sizes) +
-          options(
-            "pack",
-            packs.map((n) => n + "S"),
-          ) +
-          "</div>") +
-      '</div><label class="venue"><small>Course</small><select id="venue" aria-label="Course">' +
+      picker(selected, profile(), xbox()) +
+      (b ? assist() : "") +
+      '</div><label class="venue"><small>Map</small><select id="venue" aria-label="Course">' +
       names
         .slice(0, b ? 4 : names.length)
         .map(
@@ -482,8 +501,21 @@ function show(page = "Drive") {
                 ? "Indoor precision"
                 : (b ? "Lake" : "Land") +
                   "　" +
-                  [24, 28, 36, 40][i] +
+                  (i === cfg.layout ? w.gates.length : [24, 28, 36, 40][i]) +
                   " gates") +
+            "</option>",
+        )
+        .join("") +
+      '</select></label><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
+      tracks(cfg.layout)
+        .map(
+          (name, i) =>
+            '<option value="' +
+            i +
+            '" ' +
+            (trackPick() === i ? "selected" : "") +
+            ">" +
+            name +
             "</option>",
         )
         .join("") +
@@ -521,7 +553,9 @@ function show(page = "Drive") {
         "</div><hr>" +
         (b
           ? assist() +
-            "<p>Release throttle after capsizing to let the assist roll you upright. Press T in Free drive to practice.</p>"
+            (xbox()
+              ? "<p>Release RT after capsizing to let the assist roll you upright.</p>"
+              : "<p>Release throttle after capsizing to let the assist roll you upright. Press T in Free drive to practice.</p>")
           : "") +
         slider(t, "power", "Motor power", 30, 135) +
         slider(t, "lock", b ? "Rudder travel" : "Steering lock", 30, 125) +
@@ -544,7 +578,9 @@ function show(page = "Drive") {
       panel =
         '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed zoom in driver views<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
         options("cam", cams) +
-        "<p>First person starts on a raised stand. Scroll to zoom, hold Shift + WASD to walk and press H to return. O switches to shoulder view.</p>" +
+        (xbox()
+          ? "<p>RT accelerates. LT brakes. Release LT and press again to reverse. Hold RB and move the right stick to walk. View returns to the stand. D-pad up and down zooms.</p>"
+          : "<p>First person starts on a raised stand. Scroll to zoom, hold Shift + WASD to walk and press H to return. O switches to shoulder view.</p>") +
         slider(cfg, "fov", "Field of view", 40, 95, "°") +
         slider(cfg, "tracking", "Chase response", 20, 100) +
         slider(cfg, "res", "Render scale", 50, 130) +
@@ -564,7 +600,7 @@ function show(page = "Drive") {
         fmt(best?.t) +
         "</p>" +
         (s.finish
-          ? cfg.layout >= 2
+          ? cfg.layout >= 2 || trackPick()
             ? "<p>" +
               (w.indoor
                 ? "Gate penalties　 +" + s.penalty + " s"
@@ -584,13 +620,17 @@ function show(page = "Drive") {
         btn("exit", "Course select") +
         (tape.length > 2 ? btn("review", "Replay") : "") +
         "</div>";
+    if (page === "Help") panel = help(guidePage, alternate ? !xbox() : xbox());
     panel = "<section class=panel>" + panel + "</section>";
   }
   ui.innerHTML =
     "<header><div class=logo>Slipstream <em>RC</em></div><nav>" +
     tabs.map((n) => btn(n, n, page === n)).join("") +
-    "</nav>" +
-    btn("device", current() ? "●　Radio online" : "⌨　Keyboard") +
+    '<button id="help" aria-label="Help and controls">?</button></nav>' +
+    btn(
+      "device",
+      xbox() ? "●　Gamepad" : current() ? "●　Radio online" : "⌨　Keyboard",
+    ) +
     "</header>" +
     panel +
     "<footer><span>" +
@@ -607,19 +647,38 @@ function show(page = "Drive") {
           : w.site
             ? w.site.label + "　 /　 " + w.gates.length + " gates"
             : w.indoor
-              ? "33 gates　 /　 +2 s per contact"
+              ? w.gates.length + " gates　 /　 +2 s per contact"
               : cfg.kind === 2
                 ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
                 : "Jumps　 /　 Open park"
-      : "Esc　 Back") +
+      : xbox()
+        ? "B　 Back"
+        : "Esc　 Back") +
     "</span><span>" +
     (home
       ? current()?.mapping === "standard"
-        ? "RT / LT　 Drive　　 Y　 Camera　　 X　 Restart　　 Menu　 Pause"
-        : "WASD　Drive　 •　 Shift + WASD　Walk　 •　 C　View"
+        ? "RT / LT　Drive　 •　 ← →　Track　 •　 Menu　Start"
+        : current()
+          ? "Radio connected　 •　 Check channels in Radio"
+          : "WASD　Drive　 •　 Shift + WASD　Walk　 •　 C　View"
       : btn("back", active && !s.finish ? "Resume　 →" : "Back　 →")) +
     "</span></footer>";
   tabs.forEach((n) => set(n, () => show(n)));
+  set("help", () => openGuide(3));
+  set("beginTour", () => openGuide(0));
+  set("allControls", () => openGuide(3));
+  set("doneHelp", closeGuide);
+  set("skipHelp", closeGuide);
+  set("guideNext", nextGuide);
+  set("otherInput", () => {
+    alternate = !alternate;
+    show("Help");
+  });
+  set("prevVehicle", () => cycle(-1));
+  set("nextVehicle", () => cycle(1));
+  if ($("vehicle")) $("vehicle").onchange = (e) => choose(e.target.value);
+  for (const cells of selected.options)
+    set("cell" + cells, () => choose(selected.id, cells));
   set("tour", () => visit(0));
   set("device", () => show("Radio"));
   set("back", back);
@@ -647,6 +706,13 @@ function show(page = "Drive") {
     restart(false);
     show();
   });
+  if ($("track"))
+    $("track").onchange = (e) => {
+      cfg.trackPicks[trackId()] = +e.target.value;
+      save();
+      load();
+      show();
+    };
   if ($("venue"))
     $("venue").onchange = (e) => {
       cfg.layout = +e.target.value;
@@ -654,13 +720,6 @@ function show(page = "Drive") {
       load();
       show();
     };
-  for (let id of ["custom", "reference"])
-    set(id, () => {
-      cfg.real[cfg.kind] = id === "reference";
-      save();
-      load();
-      show();
-    });
   if ($("esc")) {
     $("esc").value = String(+cfg.immediate);
     $("esc").onchange = (e) => {
@@ -676,13 +735,6 @@ function show(page = "Drive") {
       save();
     };
   }
-  if ($("hull"))
-    $("hull").onchange = (e) => {
-      cfg.hull = +e.target.value;
-      save();
-      load();
-      show(page);
-    };
   if ($("assist"))
     $("assist").onchange = (e) => {
       tune().auto = e.target.checked;
@@ -749,6 +801,7 @@ function show(page = "Drive") {
   if (page === "Radio") radio();
 }
 function back() {
+  if (menu === "Help") return closeGuide();
   if (active && !s.finish) play();
   else if (active) show("Finish");
   else show();
@@ -784,6 +837,19 @@ function lowRange() {
   }
   s.low = !s.low;
   toast(s.low ? "Crawl range" : "Drive range");
+}
+function returnToStand() {
+  const origin = operator.home ?? operator;
+  operator = {
+    ...origin,
+    feet: origin.base.clone(),
+    walking: false,
+    amount: 0,
+  };
+  operator.feet.y += origin.rise;
+  placeStand(w, operator);
+  cfg.cam = 5;
+  snap = true;
 }
 function moveStand() {
   const home = operator.home ?? operator;
@@ -869,20 +935,7 @@ onkeydown = (e) => {
       snap = true;
       save();
     }
-    if (e.code === "KeyH") {
-      // Return without resetting the car, race clock or current gate.
-      const origin = operator.home ?? operator;
-      operator = {
-        ...origin,
-        feet: origin.base.clone(),
-        walking: false,
-        amount: 0,
-      };
-      operator.feet.y += origin.rise;
-      placeStand(w, operator);
-      cfg.cam = 5;
-      snap = true;
-    }
+    if (e.code === "KeyH") returnToStand();
     if (e.code === "KeyV") moveStand();
     if (e.code === "Digit0") zoom(0);
     if (
@@ -922,25 +975,34 @@ window.addEventListener("blur", () => {
   keys.clear();
   pause();
 });
-window.addEventListener("gamepadconnected", (e) => {
-  if (
-    !current() &&
-    localStorage.lastPad !== "keyboard" &&
-    (!localStorage.lastPad || localStorage.lastPad === e.gamepad.id)
-  ) {
-    if (running) pause();
-    connect(e.gamepad);
+function syncDevice() {
+  const was = current();
+  if (!was) {
+    const next = defaultDevice();
+    connect(next);
+    buttons = [];
+    if (next && running) requireNeutral = Math.abs(read()[1]) > 0.1;
   }
-  if (!running && !review) show(menu);
-  toast("Controller detected • Check Radio setup");
-});
+  if (!running && !review) {
+    if (tour >= 0) visit(tour);
+    else show(menu);
+  }
+  toast(
+    xbox()
+      ? "Controller ready · RT throttle · LT brake"
+      : current()
+        ? "Radio ready"
+        : "Choose input in Radio",
+  );
+}
+window.addEventListener("gamepadconnected", syncDevice);
 window.addEventListener("gamepaddisconnected", () => {
   if (!current()) {
     connect();
-    pause();
-    toast("Controller disconnected • Keyboard active");
+    buttons = [];
+    if (running) pause();
   }
-  if (!running && !review) show(menu);
+  syncDevice();
 });
 function finish() {
   running = false;
@@ -957,6 +1019,10 @@ function finish() {
   show("Finish");
 }
 function hudUpdate() {
+  const padMode = xbox(),
+    radioMode = !!current() && !padMode;
+  const pauseText = padMode ? "Ⅱ　Pause　 Menu" : "Ⅱ　Pause　 Esc";
+  if ($("pause").textContent !== pauseText) $("pause").textContent = pauseText;
   let ref = rival();
   let g = w.gates[s.next % w.gates.length],
     dx = g.p.x - s.x,
@@ -988,7 +1054,9 @@ function hudUpdate() {
   $("hint").hidden = !!(s.started && !cfg.timed && !w.indoor);
   $("hint").innerHTML = !s.started
     ? current()
-      ? "Apply throttle to start"
+      ? padMode
+        ? "RT　Throttle　 •　 LT　Brake　 •　 Left stick　Steer"
+        : "Apply throttle to start"
       : "Accelerate to start　 •　 W or ↑"
     : '<span style="display:inline-block;color:#ffb34c;transform:rotate(' +
       angle +
@@ -1003,25 +1071,36 @@ function hudUpdate() {
   if (!w.indoor && !cfg.timed && cfg.kind === 0 && cfg.pack === 0 && !practice)
     $("progress").innerHTML =
       "<small>Practice</small>Reach 26 km/h in a straight line";
-  let feedback = s.crash
-    ? cfg.boat && tune().auto && !s.beach
-      ? s.rescue
-        ? "Self-righting…"
-        : "Release throttle to self-right"
-      : s.crash + "　 •　 F to " + (cfg.timed ? "restart" : "recover")
-    : s.beach
-      ? "Grounded　 •　 Reverse or press F"
-      : s.air
-        ? "Airborne　 " + s.hang.toFixed(2) + " s"
-        : s.stunt
-          ? "Wheelie　 " + s.stunt.toFixed(2) + " s"
-          : null;
+  let feedback =
+    s.tumble > 0 || s.landingAngle != null
+      ? "Tumbling…"
+      : s.crash
+        ? cfg.boat && tune().auto && !s.beach
+          ? s.rescue
+            ? "Self-righting…"
+            : "Release throttle to self-right"
+          : s.crash +
+            (padMode ? "　 •　 B to " : "　 •　 F to ") +
+            (cfg.timed ? "restart" : "recover")
+        : s.beach
+          ? padMode
+            ? "Grounded　 •　 LT reverse or B recover"
+            : "Grounded　 •　 Reverse or press F"
+          : s.air
+            ? "Airborne　 " + s.hang.toFixed(2) + " s"
+            : s.stunt
+              ? "Wheelie　 " + s.stunt.toFixed(2) + " s"
+              : null;
   if (s.low && !w.indoor && !cfg.timed)
     $("progress").innerHTML =
       "<small>Crawl</small>" +
       (s.x > 18 * w.extent && Math.abs(s.z) < 3 * w.extent
         ? "Trail complete"
-        : "Q　Fine control");
+        : padMode
+          ? "Feather RT"
+          : radioMode
+            ? "Feather throttle"
+            : "Q　Fine control");
   if (w.indoor)
     $("progress").innerHTML =
       "<small>Gate " +
@@ -1034,7 +1113,9 @@ function hudUpdate() {
       s.penalty +
       " s";
   if (!cfg.boat && !feedback && s.gear === "Brake")
-    feedback = "Brake　 •　 Release and press again to reverse";
+    feedback = padMode
+      ? "Brake　 •　 Release LT and squeeze again to reverse"
+      : "Brake　 •　 Release and press again to reverse";
   if (!cfg.boat && !feedback && s.slip > 0.28 && s.low)
     feedback = "Wheelspin　 •　 Ease off the throttle";
   if (w.site) {
@@ -1057,7 +1138,9 @@ function hudUpdate() {
           Math.round(Math.hypot(dx, dz)) +
           " m"
         : cfg.layout === 5 || cfg.layout === 6
-          ? "G　Switch route"
+          ? padMode
+            ? "D-pad →　Switch route"
+            : "G　Switch route"
           : w.site.label);
   }
   if (feedback) {
@@ -1111,6 +1194,19 @@ function hudUpdate() {
         (cfg.boat ? "Stay on the dock" : "Release Shift to drive");
     }
   }
+  if (padMode) {
+    const walking = current()?.buttons[5]?.pressed;
+    $("hudKeys").lastElementChild.textContent = walking
+      ? "Right stick　Walk　 •　 Release RB to stop　 •　 View　Stand"
+      : (cfg.boat ? "RT / LT　Drive" : "RT / LT　Drive　 LB　Gear") +
+        "　 Y　View　 RB + RS　Walk　 ↑↓　Zoom　 B　Recover";
+    if (walking && !s.started) {
+      $("hint").hidden = false;
+      $("hint").textContent = "Walking　 •　 Right stick to move";
+    }
+  } else if (radioMode)
+    $("hudKeys").lastElementChild.textContent =
+      "Radio　 •　 Steering and throttle active　 •　 Radio setup to calibrate";
   $("channels").textContent =
     (cfg.boat ? "" : (s.low ? "LOW " : "") + (s.gear || "N") + "　") +
     "THR " +
@@ -1208,6 +1304,7 @@ function draw(dt, input) {
     sn = Math.sin(s.yaw),
     cs = Math.cos(s.yaw);
   if (b) (w.wake ??= createWake(scene))(s, tape, w.spec);
+  if (w.boards) w.boards.visible = !!cfg.timed || w.indoor;
   w.ramps.visible = !cfg.timed;
   w.decor.visible = !b || !!cfg.timed;
   let unit = w.spec.scale,
@@ -1381,7 +1478,25 @@ function draw(dt, input) {
       input,
     );
   } else if (cfg.cam === 0) {
-    let dist = (unit * (b ? 2.7 : 2.25) + spd * 0.045) / Z;
+    // Smooth the camera boom relative to the chassis instead of chasing
+    // a moving world-space point. Never rotate the horizon with the body.
+    const delta = s.yaw - chase.yaw;
+    chase.yaw = snap
+      ? s.yaw
+      : chase.yaw +
+        Math.atan2(Math.sin(delta), Math.cos(delta)) *
+          (1 - Math.exp(-dt * (6 + 0.11 * cfg.tracking)));
+    fw.set(-Math.sin(chase.yaw), 0, -Math.cos(chase.yaw));
+    const distance = (unit * (b ? 2.7 : 2.25) + spd * 0.045) / Z;
+    chase.boom = snap
+      ? distance
+      : mix(chase.boom, distance, 1 - Math.exp(-dt * 6));
+    const dist = chase.boom;
+    const smoothed = snap
+      ? pos.y
+      : mix(chase.level, pos.y, 1 - Math.exp(-dt * (s.air ? 14 : 8)));
+    chase.level = clamp(smoothed, pos.y - dist * 0.16, pos.y + dist * 0.16);
+    eye.y = look.y = chase.level;
     eye.addScaledVector(fw, -dist);
     eye.y += unit * 0.2 + dist * 0.44;
     look.addScaledVector(fw, dist * 0.35);
@@ -1415,12 +1530,18 @@ function draw(dt, input) {
             : 18 / Z;
     eye.z += 0.01;
   }
-  let smooth =
-    snap || cfg.cam !== 0 || !running
-      ? 1
-      : 1 - Math.exp(-dt * (3 + cfg.tracking * 0.22));
-  if (running && cfg.cam === 0 && !snap)
-    camera.position.addScaledVector(fw, s.v * Math.min(0.035, dt));
+  if (running && cfg.cam === 4) {
+    // Filter the shoulder orbit, preserving responsive aim for quick passes.
+    if (snap || shoulderEye.distanceTo(eye) > 3) {
+      shoulderEye.copy(eye);
+      shoulderAim.copy(look);
+    }
+    const alpha = 1 - Math.exp(-dt * 16);
+    shoulderEye.lerp(eye, alpha);
+    shoulderAim.lerp(look, alpha);
+    eye.copy(shoulderEye);
+    look.lerp(shoulderAim, 0.65);
+  }
   if (running && !b && (w.site || w.relief) && cfg.cam === 0) {
     const h = (x, z) => elevation(cfg.layout, x, z, w.extent);
     eye.y = Math.max(
@@ -1429,7 +1550,7 @@ function draw(dt, input) {
     );
     look.y += h(look.x, look.z) - h(s.x, s.z);
   }
-  camera.position.lerp(eye, smooth);
+  camera.position.copy(eye);
   aim.copy(look);
   if (running && w.site && (cfg.cam === 0 || cfg.cam === 3)) {
     // Keep the chase view clear of pillars and low overhead structures.
@@ -1548,7 +1669,36 @@ function loop(now) {
   if (pad?.mapping === "standard") {
     let down = pad.buttons.map((o) => o.pressed),
       pressed = (i) => down[i] && !buttons[i];
-    if (pressed(9)) {
+    if (menu === "Help") {
+      if (pressed(0) || pressed(9)) nextGuide();
+      else if (pressed(1)) closeGuide();
+      else if (pressed(3)) openGuide(guidePage === 3 ? 0 : 3);
+    } else if (
+      tour < 0 &&
+      !running &&
+      menu === "Drive" &&
+      (pressed(4) || pressed(5))
+    )
+      cycle(pressed(5) ? 1 : -1);
+    else if (tour >= 0) {
+      if (pressed(14) || pressed(15)) visit(tour + (pressed(15) ? 1 : -1));
+      if (pressed(0) || pressed(9)) {
+        tour = -1;
+        restart();
+      } else if (pressed(1)) show();
+    } else if (!running && pressed(1) && menu !== "Drive") back();
+    else if (running && pressed(8)) returnToStand();
+    else if (
+      running &&
+      pressed(15) &&
+      !cfg.timed &&
+      [5, 6].includes(cfg.layout)
+    ) {
+      cfg.layout = 11 - cfg.layout;
+      save();
+      load();
+      restart();
+    } else if (pressed(9)) {
       if (running) pause();
       else if (menu === "Paused") play();
       else if (menu === "Drive" || menu === "Finish") restart();
@@ -1559,6 +1709,18 @@ function loop(now) {
     } else if (running && pressed(2)) restart();
     else if (running && pressed(1)) rightVehicle();
     if (running && pressed(4)) lowRange();
+    if (
+      tour < 0 &&
+      !running &&
+      menu === "Drive" &&
+      (pressed(14) || pressed(15))
+    ) {
+      const n = tracks(cfg.layout).length;
+      cfg.trackPicks[trackId()] = (trackPick() + (pressed(15) ? 1 : n - 1)) % n;
+      save();
+      load();
+      show();
+    }
     buttons = down;
   }
   if (running) {
@@ -1627,7 +1789,8 @@ function loop(now) {
 }
 onresize();
 load();
-connect(pads().find((p) => p.id === localStorage.lastPad));
+connect(defaultDevice());
 show();
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) visit(0);
+else if (!localStorage.getItem("guide28")) openGuide();
 requestAnimationFrame(loop);

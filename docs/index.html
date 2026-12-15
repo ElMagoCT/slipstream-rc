@@ -662,7 +662,30 @@
         font-size: 19px;
       }
     }
-  </style>
+  #home .venue { width: min(430px, 88vw);justify-content:space-between; }
+#home .venue select { min-width:0;flex:1; max-width:80%; }
+#home .venue + .venue { margin-top:-6px; }
+@media(max-height:800px){#home {gap:8px;max-height:72vh;overflow-y:auto;padding-right:6px}}
+
+#home h1{font-size:clamp(36px,min(6vw,8vh),88px);max-width:55vw;line-height:.98;margin:.14em 0 .24em}
+.picker{width:min(430px,88vw);background:#0c1823ee;border:1px solid #ffffff22;border-radius:12px;padding:8px}
+.picker .row{gap:6px}
+.picker select{flex:1;min-width:0;max-width:none;width:100%;font-weight:650}
+#prevVehicle,#nextVehicle{font:700 26px/1 Arial;width:42px;padding:6px}
+.packRow{margin-top:6px}.packRow small{padding:0 8px}
+.packRow button{font-size:14px;padding:6px 12px}
+.packRow .chosen,.guideKey{background:#163942;color:#88ebe7}
+.packRow a{font-size:14px;color:#90e7f0;text-decoration:none;margin-left:auto;padding:6px}
+#help{border-radius:50%;font-weight:900;border:1px solid #ffffff62}
+.guideTabs{display:flex;gap:6px;margin-bottom:20px}
+#doneHelp{margin-left:auto}
+.guideTabs~h2{margin:10px 0}
+.guideKey{padding:12px;border-radius:8px}
+.mapping{max-height:32vh;overflow:auto;margin-bottom:10px}
+.mapping>div{display:flex;justify-content:space-between;padding:9px 6px;border-bottom:1px solid #ffffff24}
+.mapping b{color:#87e7ef}
+@media(max-width:700px){#home h1{max-width:90vw}.picker select{font-size:14px}.packRow{flex-wrap:wrap}}
+</style>
   <body>
     <div id="hud" hidden>
       <header>
@@ -689,6 +712,6 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js?v=2.7.0"></script>
+    <script src="bundle.js?v=2.8.0"></script>
   </body>
 </html>

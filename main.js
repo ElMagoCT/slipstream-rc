@@ -1,3 +1,6 @@
+import { clearTape, sample, openReview, tape } from "./review";
+let review;
+import { comparison } from "./comparison";
 import { cars, vehicle, transmission } from "./vehicles";
 import { indoorFloor } from "./courses";
 import { fleet, marine } from "./fleet";
@@ -171,6 +174,7 @@ function load() {
   restart(false);
 }
 function restart(go = true) {
+  clearTape();
   practice = false;
   cleared = false;
   s = reset(w);
@@ -322,6 +326,10 @@ function show(page = "Drive") {
     t.balance ??= Math.round(profile().front * 1000) / 10;
     t.ballast ??= 0;
     t.damping ??= 100;
+  } else {
+    t.trim ??= 50;
+    t.chop ??= 20;
+    t.ballast ??= 0;
   }
   if (home)
     panel =
@@ -409,7 +417,7 @@ function show(page = "Drive") {
     if (page === "Garage")
       panel =
         tag(vehicleName() + "　 " + profile().cells + "S") +
-        "<h2>Vehicle setup</h2><p>Drag the vehicle to rotate. Each setup saves automatically.</p><div class=row>" +
+        "<div class='row between'><h2>Setup</h2><button id='measure'>Compare runs →</button></div><p>Drag the vehicle to rotate. Each setup saves automatically.</p><div class=row>" +
         ["#ff5117", "#00bcea", "#f6efdc", "#99ef26", "#9265ff", "#252d38"]
           .map(
             (c, i) =>
@@ -434,7 +442,9 @@ function show(page = "Drive") {
         slider(t, "grip", b ? "Hull tracking" : "Tire grip", 45, 150) +
         slider(t, "brake", "Braking force", 30, 125) +
         (b
-          ? ""
+          ? slider(t, "trim", "Bow trim", 0, 100) +
+            slider(t, "chop", "Water chop", 0, 100) +
+            slider(t, "ballast", "Payload", 0, 40)
           : slider(t, "balance", "Front weight", 33, 62) +
             slider(t, "ballast", "Added weight", 0, 40) +
             slider(t, "damping", "Shock damping", 50, 155)) +
@@ -481,6 +491,7 @@ function show(page = "Drive") {
         "<p></p><div class=row>" +
         btn("go", s.finish ? "Run again" : "Restart") +
         btn("exit", "Course select") +
+        (tape.length > 2 ? btn("review", "Replay") : "") +
         "</div>";
     panel = "<section class=panel>" + panel + "</section>";
   }
@@ -519,6 +530,25 @@ function show(page = "Drive") {
   set("device", () => show("Radio"));
   set("back", back);
   set("resume", play);
+  set("review", () => {
+    let savedCam = cfg.cam;
+    ui.hidden = true;
+    hud.hidden = true;
+    particles = [];
+    snap = true;
+    keys.clear();
+    review = openReview(
+      () => {
+        cfg.cam = savedCam;
+        review = null;
+        show(s.finish ? "Finish" : "Paused");
+      },
+      () => {
+        cfg.cam = (cfg.cam + 1) % 4;
+        snap = true;
+      },
+    );
+  });
   set("exit", () => {
     restart(false);
     show();
@@ -615,6 +645,12 @@ function show(page = "Drive") {
           .requestFullscreen()
           .catch(() => toast("Use F11 for fullscreen")),
   );
+  set("measure", () => {
+    let el = ui.querySelector(".panel");
+    el.innerHTML = comparison(profile(), tune());
+    el.scrollTop = 0;
+    set("editSetup", () => show("Garage"));
+  });
   if (page === "Radio") radio();
 }
 function back() {
@@ -665,6 +701,10 @@ function moveStand() {
   save();
 }
 onkeydown = (e) => {
+  if (review) {
+    review.key(e);
+    return;
+  }
   if (e.repeat) return;
   if (e.code === "Escape") {
     running ? pause() : back();
@@ -742,7 +782,7 @@ window.addEventListener("gamepadconnected", (e) => {
     if (running) pause();
     connect(e.gamepad);
   }
-  if (!running) show(menu);
+  if (!running && !review) show(menu);
   toast("Controller detected • Check Radio setup");
 });
 window.addEventListener("gamepaddisconnected", () => {
@@ -751,7 +791,7 @@ window.addEventListener("gamepaddisconnected", () => {
     pause();
     toast("Controller disconnected • Keyboard active");
   }
-  if (!running) show(menu);
+  if (!running && !review) show(menu);
 });
 function finish() {
   running = false;
@@ -957,7 +997,14 @@ function draw(dt, input) {
     ),
     fw = new V(-sn, 0, -cs),
     right = new V(cs, 0, -sn);
-  time.value = elapsed;
+  time.value = b && running ? s.t : elapsed;
+  w.chop.value = b ? (tune().chop ?? 20) * 0.01 : 0.2;
+  if (b && running && !s.air && !s.beach)
+    pos.y +=
+      w.chop.value *
+      0.035 *
+      (Math.sin(2.1 * s.x + 1.1 * s.z + s.t * 3.2) +
+        0.56 * Math.sin(1.5 * s.z - 1.3 * s.x - s.t * 2.7));
   car.root.position.copy(pos);
   car.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
   let lift = b
@@ -1012,6 +1059,7 @@ function draw(dt, input) {
   }
   if (
     running &&
+    !review &&
     (spd > 1 || s.slip > 0.35) &&
     !s.air &&
     !s.crash &&
@@ -1112,7 +1160,7 @@ function draw(dt, input) {
   if (gain) {
     let t = audio.currentTime;
     gain.gain.setTargetAtTime(
-      running
+      running && !review
         ? cfg.volume *
             0.002 *
             clamp(spd * 0.15 + Math.abs(input[1]) * 0.52, 0, 1)
@@ -1133,6 +1181,20 @@ function loop(now) {
   let dt = Math.max(0, Math.min(0.5, (now - last) * 0.001));
   last = now;
   elapsed += dt;
+  if (review) {
+    const live = s;
+    s = review.update(dt);
+    running = true;
+    snap = true;
+    try {
+      draw(dt, s.input);
+    } finally {
+      s = live;
+      running = false;
+    }
+    requestAnimationFrame(loop);
+    return;
+  }
   let input = read();
   if (
     !cfg.boat &&
@@ -1201,6 +1263,7 @@ function loop(now) {
         1 / 120,
         cfg.timed,
       );
+      sample(s, input);
       if (!cfg.timed) coach();
       acc -= 1 / 120;
       if (s.finish) {

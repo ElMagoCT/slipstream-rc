@@ -77,6 +77,20 @@ const { _electron } = require("playwright-core"),
     await p.selectOption("#dev", "-1");
     await click("Garage");
     await click("stock");
+    await p.evaluate(() => {
+      const a = document.querySelector("#power");
+      a.value = "65";
+      a.dispatchEvent(new Event("input"));
+    });
+    await click("measure");
+    const results = await p
+      .locator("#compare tbody tr")
+      .first()
+      .locator("td")
+      .allInnerTexts();
+    assert(parseFloat(results[1]) > parseFloat(results[2]));
+    await click("editSetup");
+    await click("stock");
     await click("Settings");
     await click("cam0");
     await click("Drive");
@@ -99,6 +113,18 @@ const { _electron } = require("playwright-core"),
         );
         await p.keyboard.up("w");
         console.log(await p.innerText("#hud"));
+        if (l === 0) {
+          await click("pause");
+          await click("review");
+          await p.waitForFunction(() =>
+            document.getElementById("status").textContent.includes("km/h"),
+          );
+          await click("view");
+          await p.keyboard.press("ArrowLeft");
+          await p.selectOption("#rate", "0.25");
+          await click("return");
+          await click("resume");
+        }
         for (let k of ["c", "c", "c", "c", "r", "Escape"]) {
           await p.keyboard.press(k);
           await p.waitForTimeout(70);
@@ -115,6 +141,11 @@ const { _electron } = require("playwright-core"),
       assert.equal(await p.locator("#pack0").count(), i === 6 ? 1 : 0);
       await p.waitForTimeout(120);
     }
+    await click("Garage");
+    await click("measure");
+    assert.equal(await p.locator("#compare tbody tr").count(), 7);
+    await click("editSetup");
+    await click("Drive");
     await click("assist");
     await click("go");
     await p.keyboard.press("t");

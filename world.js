@@ -128,11 +128,13 @@ export function build(boat, layout, color, spec) {
     white = material(0xffffff),
     black = material(0x202125),
     gold = new T.MeshBasicMaterial({ color: 0xffcc41 });
-  let time = { value: 0 };
+  let time = { value: 0 },
+    chop = { value: 0.2 };
   if (!indoor) {
     let water = {
       uniforms: {
         time,
+        chop,
         color: { value: null },
         tDiffuse: { value: null },
         textureMatrix: { value: null },
@@ -141,9 +143,9 @@ export function build(boat, layout, color, spec) {
  varying vec3 v; varying vec4 proj; uniform mat4 textureMatrix;
  void main(){proj=textureMatrix*vec4(position,1.);v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
       fragmentShader: `
- uniform float time; uniform sampler2D tDiffuse; varying vec4 proj; varying vec3 v;
+ uniform float time; uniform float chop; uniform sampler2D tDiffuse; varying vec4 proj; varying vec3 v;
  float wave(vec2 q){
- return sin(q.x*9.+q.y*16.+time*3.+sin(q.x*4.))+0.55*sin(q.x*28.-q.y*13.-time*4.+sin(q.y*13.))+0.23*sin(q.x*47.+q.y*65.+time*5.+sin(q.x*18.));}
+ return (.5+chop*1.35)*(sin(q.x*9.+q.y*16.+time*3.+sin(q.x*4.))+0.55*sin(q.x*28.-q.y*13.-time*4.+sin(q.y*13.))+0.23*sin(q.x*47.+q.y*65.+time*5.+sin(q.x*18.)))+chop*9.*(sin(q.x*2.1+q.y*1.1+time*3.2)+.56*sin(q.y*1.5-q.x*1.3-time*2.7));}
  void main(){
  vec3 e=normalize(cameraPosition-v);
  vec2 q=v.xz;float f=wave(q);
@@ -168,6 +170,7 @@ export function build(boat, layout, color, spec) {
       },
     );
     surface.material.uniforms.time = time;
+    surface.material.uniforms.chop = chop;
     surface.rotation.x = -Math.PI / 2;
     surface.position.set(boat ? 0 : 160 * extent, boat ? 0 : -0.12, 0);
     scene.add(surface);
@@ -323,6 +326,7 @@ export function build(boat, layout, color, spec) {
     ghost,
     sun,
     time,
+    chop,
     gates,
     road,
     width,

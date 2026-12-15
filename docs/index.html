@@ -527,6 +527,87 @@
         padding: 5px 11px;
       }
     }
+    #compare table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    #compare td,
+    #compare th {
+      padding: 7px 0;
+      border-bottom: 1px solid #34444f;
+      text-align: right;
+    }
+    #compare td:first-child,
+    #compare th:first-child {
+      text-align: left;
+    }
+    #compare td:nth-child(2),
+    #compare th:nth-child(2) {
+      color: #75e1ec;
+    }
+    #compare td:last-child,
+    #compare th:last-child {
+      color: #ff965c;
+    }
+    #compare h2 {
+      font-size: 34px;
+      margin-top: 12px;
+    }
+    #compare p {
+      font-size: 14px;
+    }
+    #compare svg {
+      width: 100%;
+    }
+
+    #playback {
+      position: fixed;
+      bottom: 3vh;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(800px, 95vw);
+      padding: 15px 22px;
+      background: #0a1620f5;
+      border-radius: 13px;
+      border: 1px solid #476175;
+      box-shadow: 0 12px 55px #0005;
+      z-index: 8;
+    }
+    #playback strong {
+      display: block;
+      font-size: 24px;
+      margin: 5px 0 12px;
+    }
+    #playback canvas {
+      width: 100%;
+      height: 48px;
+      margin-top: 6px;
+      display: block;
+    }
+    #playback input {
+      width: 100%;
+      cursor: pointer;
+    }
+    #playback button {
+      padding: 8px 11px;
+    }
+    #playback i {
+      color: #ff9358;
+    }
+    #playback b {
+      color: #76e1ee;
+    }
+    #playback em {
+      color: #e7e7a2;
+    }
+    #playback .row {
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #data {
+      font-variant-numeric: tabular-nums;
+    }
   </style>
   <body>
     <div id="hud" hidden>

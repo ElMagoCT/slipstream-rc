@@ -1,3 +1,4 @@
+import { axles } from "./axles";
 import { transmission } from "./vehicles";
 import { recovery } from "./fleet";
 import { ground, shore } from "./terrain";
@@ -169,6 +170,18 @@ export function step(s, w, boat, tune, input, h, timed) {
     drive /= weight;
     cg /= Math.sqrt(weight);
   }
+  const trim = boat ? ((tune.trim ?? 50) - 50) / 50 : 0,
+    chop = boat ? (tune.chop ?? 20) / 100 : 0;
+  const planing = boat ? clamp((Math.abs(s.v) - 1.2) / 4, 0, 1) : 0;
+  const wave = boat
+    ? Math.sin(2.1 * s.x + 1.1 * s.z + s.t * 3.2) +
+      0.56 * Math.sin(1.5 * s.z - 1.3 * s.x - s.t * 2.7)
+    : 0;
+  if (boat) {
+    let payload = 1 + (tune.ballast || 0) / 100;
+    drive /= payload;
+    top /= Math.pow(payload, 0.21);
+  }
   let rawGas = gas;
   if (low) {
     top = Math.min(top, 1.55 * scale ** 0.25);
@@ -241,6 +254,17 @@ export function step(s, w, boat, tune, input, h, timed) {
   let thrust =
     gas * (braking ? tune.brake * 0.16 : drive * power * (gas < 0 ? 0.46 : 1));
   let drag = drive * (s.v / top) * Math.abs(s.v / top);
+  if (boat) {
+    // Displacement resistance peaks before the hull planes. Bow-down trim wets more surface.
+    drag *=
+      1 +
+      0.29 * Math.sin(planing * Math.PI) +
+      0.095 * Math.max(0, -trim) +
+      0.078 * chop * chop +
+      0.12 * Math.abs(s.steer) * planing;
+    if (!braking)
+      thrust *= 1 - 0.15 * chop * Math.max(0, wave - 0.55) * planing;
+  }
   let capacity = limit * (rwd && !braking ? 1 - frontLoad : 1);
   const demand =
     boat || s.air || braking
@@ -293,7 +317,11 @@ export function step(s, w, boat, tune, input, h, timed) {
   let wheelie = clamp((s.pitch - s.grade) * 2, 0, 1);
   let angle = s.steer * tune.lock * 0.005 * (crawl ? 1.5 : 1);
   let desired = boat
-    ? (-s.v * angle * (w.spec.turn || 1)) /
+    ? (-s.v *
+        angle *
+        (w.spec.turn || 1) *
+        (1 - 0.08 * trim) *
+        (0.84 + 0.16 * Math.abs(gas))) /
       (0.85 * scale + 0.018 * speed * speed)
     : (-s.v * Math.tan(angle)) / (wb + 0.017 * speed * speed);
   let yawGrip = boat
@@ -302,6 +330,25 @@ export function step(s, w, boat, tune, input, h, timed) {
       clamp(1 + (frontLoad - front) * 0.43, 0.68, 1.25) *
       (1 - s.slip * (rock ? 0.46 : 0.08));
 
+  let dynamic =
+    !boat && !s.air && s.v > 1.8 ? clamp((s.v - 1.8) / 2.3, 0, 1) : 0;
+  let corner = dynamic
+    ? axles(s, {
+        speed,
+        wb,
+        track,
+        front,
+        frontLoad,
+        limit,
+        force,
+        braking,
+        rwd,
+        slide,
+        angle,
+        wheelie,
+        h,
+      })
+    : null;
   if (!s.air)
     s.rate = mix(
       s.rate,
@@ -311,6 +358,11 @@ export function step(s, w, boat, tune, input, h, timed) {
           -h * (boat ? (w.spec.shape === "cat" ? 3.5 : 4.3) : 14) * grip,
         ),
     );
+
+  if (corner) {
+    s.rate = mix(s.rate, corner.rate, dynamic);
+    s.v -= corner.loss * h * dynamic;
+  }
   let delta = s.rate * h;
   s.yaw += delta;
   let side = s.side * Math.cos(delta) + s.v * Math.sin(delta);
@@ -323,6 +375,7 @@ export function step(s, w, boat, tune, input, h, timed) {
   let ay = s.air
     ? 0
     : clamp(-side * (boat ? 5.4 : 23) * grip, -lateral, lateral);
+  if (corner) ay = mix(ay, corner.ay, dynamic);
   s.side = side + (ay - (s.air ? 0 : 9.81 * Math.sin(s.bank))) * h;
   s.extraSpin =
     (s.extraSpin || 0) -
@@ -470,7 +523,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     lat = boat
       ? ay / ((w.spec.shape === "cat" ? 18.6 : 15.9) * scale ** 0.08)
       : (ay * cg) / (9.81 * track * 0.5);
-  s.ax = mix(s.ax, clamp(ax, -28, 28), 1 - Math.exp(-h * 18));
+  s.ax = mix(s.ax, clamp(accel + slope, -28, 28), 1 - Math.exp(-h * 18));
   let lift = s.pitch - s.grade,
     lean = s.roll - s.bank;
   if (s.air) {
@@ -484,8 +537,11 @@ export function step(s, w, boat, tune, input, h, timed) {
     s.rr *= Math.exp(-h * 0.35);
   } else {
     let bow = boat
-      ? (w.spec.shape === "cat" ? 0.067 : 0.119) * clamp(speed / 6) +
-        0.035 * Math.sin(s.t * 6 + z) * clamp(speed / 10)
+      ? (w.spec.shape === "cat" ? 0.067 : 0.119) * planing +
+        0.055 * Math.sin(planing * Math.PI) +
+        0.065 * trim * planing +
+        0.065 * chop * wave * (0.3 + planing) +
+        0.02 * Math.abs(gas)
       : 0;
     let wheelTorque =
       !boat && ratio > 1.16
@@ -498,7 +554,8 @@ export function step(s, w, boat, tune, input, h, timed) {
         : 0;
     const bite = clamp((speed - 5) / 7, 0, 1) * clamp(-rawGas, 0, 1);
     let brakeTorque = boat ? 0 : Math.max(0, load - 0.46) * bite * 130;
-    if (lift < -0.48 && s.pr < 0) brakeTorque += Math.max(0, -lift - 0.48) * 80;
+    if (!boat && lift < -0.48 && s.pr < 0)
+      brakeTorque += Math.max(0, -lift - 0.48) * 80;
     let pitchTarget = bow + s.grade + clamp(ratio, -1, 1) * 0.046;
     s.pr +=
       h *
@@ -512,7 +569,8 @@ export function step(s, w, boat, tune, input, h, timed) {
       boat && speed > (cat ? 13 : 10) && Math.abs(s.steer) > 0.83 && !s.beach
         ? Math.abs(lat) *
           Math.min(1.46, speed / (cat ? 16 : 13)) *
-          Math.max(1, Math.abs(angle) / 0.5)
+          Math.max(1, Math.abs(angle) / 0.5) *
+          (1 + 0.17 * trim + 0.16 * chop * Math.max(0, wave))
         : 0;
     s.overload = mix(
       s.overload,
@@ -522,7 +580,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     // A tire catching while sliding converts lateral momentum into roll.
     let catchLoad = !boat
       ? ((Math.abs(s.side) * Math.abs(ay) * cg) / (track * 9.81)) *
-        (rock ? 1.1 : 0.54)
+        (rock ? 1.1 : 0.29)
       : 0;
     if (!boat) lat += Math.sign(ay) * Math.min(1.6, catchLoad);
     let tripping = boat
@@ -531,7 +589,11 @@ export function step(s, w, boat, tune, input, h, timed) {
     let rollTarget =
       s.bank +
       clamp(lat) * (boat ? -(w.spec.bank || 0.27) : 0.115) +
-      (boat ? 0.021 * Math.sin(s.t * 5 + x) : 0);
+      (boat
+        ? (0.012 + 0.045 * chop) * Math.sin(s.t * 5 + x) +
+          chop * 0.058 * wave * Math.sin(s.yaw) +
+          0.017 * gas * (1 - planing)
+        : 0);
     s.rr +=
       h *
       ((rollTarget - s.roll) * (tripping ? 35 : 170) +

@@ -60,7 +60,7 @@ export function makeCurbs(w) {
       // Leave dropped crossings at both arcade openings and ramp access.
       for (const [a, b] of [
         [-47, -28],
-        [-25, -12],
+        [-25, -16],
         [4, 7],
         [13, 25],
         [31, 46],

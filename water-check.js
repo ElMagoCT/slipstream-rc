@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { courseData } from "./route";
 import { sites, siteObjects, resolveContact } from "./sites";
 import { setupModel, selectModel } from "./catalog";
-import { addProps, tables, walkDistance } from "./meeting";
+import { addProps, tables, walkDistance, stone, walk } from "./meeting";
 import { reset, step, recover } from "./sim";
 import { ground } from "./terrain";
 import { planingSpeed } from "./waters";
@@ -23,26 +23,29 @@ function campus(id) {
   return w;
 }
 const w = campus("car0");
-for (let x = -32; x < -13; x += 0.25)
-  for (let d = 0; d < 12; d += 0.25)
+for (let x = -34; x < -13; x += 0.25)
+  for (let d = 0; d < 18; d += 0.25)
     assert.equal(walkDistance(x, 2 - d), walkDistance(x, 2 + d));
-assert.ok(
-  walkDistance(-30, 2) < 0 &&
-    walkDistance(-26, 2) < 0 &&
-    walkDistance(-22, 2) > 0,
-);
-for (const side of [-1, 1]) {
-  assert.ok(walkDistance(-26, 2 + side * 6) < 0);
-  assert.ok(walkDistance(-18, 2 + side * 10.4) < 0);
+assert.equal(stone.z, walk.center);
+assert.ok(walkDistance(stone.x, stone.z) > 0.9);
+for (let i = 0; i <= 180; i++) {
+  const t = ((i - 90) * Math.PI) / 180;
+  const dx = -walk.reach * Math.cos(t);
+  assert.ok(
+    Math.abs(
+      walkDistance(walk.end + dx, walk.center + walk.reach * Math.sin(t)) -
+        Math.max(dx, -walk.half),
+    ) < 0.0001,
+  );
 }
-for (const [x, z] of tables)
-  for (const dx of [-0.69, 0.69])
-    for (const dz of [-0.54, 0.54]) assert.ok(walkDistance(x + dx, z + dz) < 0);
 for (const [x, z] of tables) {
-  for (let i = -0.9; i <= 0.9; i += 0.05)
-    assert.ok(!resolveContact({ x: x + i, z, height: 0 }, w, x, z));
-  assert.ok(resolveContact({ x: x + 0.68, z: z + 0.54, height: 0 }, w, x, z));
-  assert.ok(resolveContact({ x, z, height: 0.7 }, w, x, z));
+  const floor = ground(w, x, z, false);
+  for (let i = -1; i <= 1; i += 0.05)
+    assert.ok(!resolveContact({ x: x + i, z, height: floor }, w, x, z));
+  assert.ok(
+    resolveContact({ x: x + 0.71, z: z + 0.41, height: floor }, w, x, z),
+  );
+  assert.ok(resolveContact({ x, z, height: floor + 0.7 }, w, x, z));
 }
 for (const l of [4, 5, 7, 8])
   for (let t = 0; t < 3; t++) {
@@ -52,7 +55,7 @@ for (const l of [4, 5, 7, 8])
 function attempt(id, v = 0, gas = 1) {
   const w = campus(id),
     s = reset(w);
-  s.x = v ? -69.7 : -28;
+  s.x = v ? -69.7 : -31;
   s.z = 2;
   s.yaw = Math.PI / 2;
   s.height = s.support = ground(w, s.x, s.z, false);

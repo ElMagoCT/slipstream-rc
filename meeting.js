@@ -1,103 +1,154 @@
 import * as T from "three";
-// Relative positions estimated from the Dec 9 handheld recording.
-// +z points into the lawn when leaving the path toward the tree.
+// Approximate control points in metres, registered to the curb. The winter
+// county aerial shows the full arc. The Dec 9 clip supplies the racing line.
+export const walk = {
+  end: -13,
+  center: 2,
+  reach: 16.55,
+  half: 1.18,
+  stem: 1.15,
+};
+export const stone = { x: -26.8, z: walk.center, a: 0.38, b: 0.84 };
+export const lawnTrees = [
+  [-21, -3.6, 9.6],
+  [-19.3, 11.1, 8.1],
+];
+export const palms = [
+  [-32.25, -1.5],
+  [-32.25, 5.5],
+  [-31, -5.6],
+  [-26.5, -12.3],
+  [-20.65, -16.5],
+  [-30.75, 9.3],
+  [-26.7, 15.2],
+  [-20.6, 20.8],
+];
+function arc(t, offset = 0) {
+  const r = walk.reach + offset;
+  return [walk.end - r * Math.cos(t), walk.center + r * Math.sin(t)];
+}
+// First table on the turf opposite the start stripe. The others follow
+// the curve, leaving the central approach open. Positions are estimates.
+export const tables = [
+  [-17.35, -16.35],
+  ...[-0.955, -0.55, -0.205, 0.235, 0.79, 1.12].map((t) => arc(t)),
+];
 export const meetingPath = [
-  [-18.7, -8.4],
-  [-22.7, -8.4],
-  [-25.1, -8.04],
-  [-26, -6.5],
-  [-26, -3],
-  [-26, 1.6],
-  [-25.35, 3.5],
-  [-24.2, 4.35],
-  [-24.5, 6.5],
-  [-23.5, 8],
-  [-21.6, 8.4],
-  [-20.4, 7.1],
-  [-20, 5],
-  [-19.6, 3.85],
-  [-18.3, 3.45],
-  [-17, 3.94],
-  [-16.85, 5.4],
-  [-17.6, 7.8],
-  [-18.35, 10.45],
-  [-17.7, 11.92],
-  [-15.65, 12.1],
-  [-13.4, 11.25],
-  [-11.5, 11.1],
-  [-9.3, 10.85],
-  [-8.15, 9.24],
-  [-8.12, 6.6],
-  [-8.1, -3.8],
-  [-8.8, -7.1],
-  [-10.2, -8.15],
-  [-11.65, -8.4],
-  [-13.55, -8.4],
-  [-15.1, -8.4],
+  arc(-1.336),
+  arc(-1.21),
+  arc(-1.115, -0.15),
+  [-20.35, -11.15],
+  [-20.2, -8.25],
+  [-18.98, -5.45],
+  [-18.72, -3.56],
+  [-19.38, -2.11],
+  [-21.25, -1.55],
+  [-23.42, -2.05],
+  [-25.62, -2.18],
+  [-27.21, -1.05],
+  [-27.76, 0.45],
+  [-27.8, 2],
+  [-27.59, 3.54],
+  [-26.34, 4.71],
+  [-24.3, 4.91],
+  [-22.8, 6.31],
+  [-20.32, 7.65],
+  [-17.2, 7.58],
+  [-15.39, 6.9],
+  [-14.96, 5.37],
+  [-15.96, 3.63],
+  [-15.85, 2.64],
+  [-14.66, 2.28],
+  [-13.28, 2.35],
+  [-11.32, 2.38],
+  [-9.35, 1.48],
+  [-8.5, -0.79],
+  [-8.58, -8.6],
+  [-9.38, -10.97],
+  [-11.46, -11.98],
+  [-13.5, -12.02],
+  [-15.33, -12.71],
 ];
 export const meetingViews = [
-  ["Club loop", [-31, 30, 2], [-21, 0, 2]],
-  ["Tree turn", [-26, 1.3, 8.75], [-21.9, 0, 6.6]],
-  ["Picnic bend", [-16.1, 1.35, 12.85], [-18.5, 0, 5.8]],
-  ["Curb jump", [-9.95, 0.55, -6.65], [-13.6, 0, -8.4]],
-];
-// The west walk ends at the midpoint of the crosswalk. Its two
-// perpendicular branches turn toward the chapel at equal distances.
-export const walk = {
-  split: -26,
-  center: 2,
-  reach: 10.4,
-  end: -13,
-  half: 1.65,
-  stem: 1.24,
-};
-export const tables = [
-  [-22, -9.22],
-  [-16, -9.22],
-  [-26.55, 8.3],
-  [-21.7, 13.22],
-  [-17, 13.22],
+  ["Club loop", [-35, 39, 2], [-21, 0, 2]],
+  ["Stone passage", [-30.8, 1.8, 2], [-25, 0.44, 2]],
+  ["Tree turn", [-17.8, 1.38, -6.6], [-21, 0, -2.9]],
+  ["Picnic bend", [-16, 1.44, -14], [-24, 0.1, -11.8]],
+  ["Curb jump", [-10, 0.65, -9.9], [-13.6, 0, -12]],
 ];
 export function walkDistance(x, z) {
-  const { split, center, reach, end, half, stem } = walk;
+  const { end, center, reach, half, stem } = walk;
   const dz = Math.abs(z - center),
-    dx = x - split;
+    dx = x - end;
   return Math.min(
-    Math.max(dx, dz - stem),
-    Math.max(Math.abs(dx) - half, dz - reach - half),
-    Math.max(-dx, x - end, Math.abs(dz - reach) - half),
+    Math.max(dx + reach, dz - stem),
+    Math.max(dx, Math.abs(Math.hypot(dx, dz) - reach) - half),
   );
 }
 export function drawWalk(c) {
-  const { split, center, reach, end, half, stem } = walk;
-  c.fillStyle = "#cdb793";
-  c.fillRect(-70, center - stem, split + 70, stem * 2);
-  c.fillRect(split - half, center - reach - half, half * 2, (reach + half) * 2);
-  for (const side of [-1, 1])
-    c.fillRect(split, center + side * reach - half, end - split, half * 2);
+  const { end, center, reach, half, stem } = walk;
+  c.fillStyle = c.strokeStyle = "#cdb793";
+  c.fillRect(-70, center - stem, end - reach + 70, stem * 2);
+  c.beginPath();
+  c.arc(end, center, reach, Math.PI / 2, Math.PI * 1.5);
+  c.lineWidth = half * 2;
+  c.stroke();
+  c.fillStyle = "#233e25";
+  for (const [x, z] of [...lawnTrees, ...palms]) {
+    c.beginPath();
+    c.arc(x, z, 0.54, 0, 2 * Math.PI);
+    c.fill();
+  }
+  c.fillStyle = "#282e31";
+  for (const [x, z] of tables) {
+    c.beginPath();
+    c.arc(x, z, 0.93, 0, 2 * Math.PI);
+    c.fill();
+  }
+  c.fillStyle = "#db473b";
+  c.fillRect(-13.1, -16, 0.18, 17.56);
+  c.fillRect(-13.1, 3.14, 0.18, 16.86);
+  c.fillStyle = "#ffdd9c";
+  c.fillRect(-13.18, -12.74, 0.84, 1.48);
+  c.fillRect(stone.x - stone.a, stone.z - stone.b, stone.a * 2, stone.b * 2);
 }
 export function addProps(objects) {
   for (const [x, z] of tables) {
-    for (const dx of [-0.69, 0.69])
-      for (const dz of [-0.54, 0.54])
-        objects.push({ x: x + dx, z: z + dz, r: 0.047, top: 0.76 });
-    for (const dz of [-0.6, 0.6])
-      objects.push({
-        x,
-        z: z + dz,
-        a: 0.94,
-        b: 0.14,
-        bottom: 0.418,
-        top: 0.47,
-      });
-    objects.push({ x, z, a: 0.94, b: 0.35, bottom: 0.74, top: 0.813 });
+    const floor = baseHeight(x, z, 0);
+    objects.push({ x, z, r: 0.65, bottom: floor + 0.74, top: floor + 0.805 });
+    for (const d of [-1, 1]) {
+      for (const q of [-1, 1]) {
+        objects.push(
+          { x: x + d * 0.71, z: z + q * 0.41, r: 0.035, top: floor + 0.45 },
+          { x: x + d * 0.41, z: z + q * 0.71, r: 0.035, top: floor + 0.45 },
+        );
+      }
+      objects.push(
+        {
+          x: x + d * 0.88,
+          z,
+          a: 0.145,
+          b: 0.49,
+          bottom: floor + 0.4,
+          top: floor + 0.46,
+        },
+        {
+          x,
+          z: z + d * 0.88,
+          a: 0.49,
+          b: 0.145,
+          bottom: floor + 0.4,
+          top: floor + 0.46,
+        },
+      );
+    }
   }
+  for (const [x, z] of lawnTrees) objects.push({ x, z, r: 0.51 });
+  for (const [x, z] of palms) objects.push({ x, z, r: 0.31 });
   objects.push(
-    { x: -22.5, z: 6, r: 0.34 },
-    { x: -18.35, z: 4.99, a: 0.62, b: 0.46 },
-
-    { x: -14.42, z: 9.45, r: 0.28 },
-    { x: -14.41, z: 8.82, a: 0.36, b: 0.29 },
+    stone,
+    { x: -14.42, z: 0.36, r: 0.31 },
+    { x: -14.41, z: 0.99, a: 0.36, b: 0.29 },
   );
   return objects;
 }
@@ -107,12 +158,12 @@ const smooth = (v) => {
 };
 export function baseHeight(x, z, h) {
   const mix = smooth(
-    Math.min((x + 34) / 3, (-x - 4) / 2, (z + 16) / 3, (18 - z) / 3),
+    Math.min((x + 38) / 4, (-x - 4) / 2, (z + 21) / 3, (25 - z) / 3),
   );
   const drop =
     smooth((x + 13.05) / 0.25) *
     0.119 *
-    smooth((Math.abs(z - 11.22) - 0.62) / 0.36);
+    smooth((Math.abs(z - 2.35) - 0.62) / 0.36);
   const turf = smooth((-x - 13) / 2) * smooth(walkDistance(x, z) / 0.55);
   return (
     h * (1 - mix) +
@@ -126,19 +177,19 @@ export function baseHeight(x, z, h) {
 }
 export function ridingHeight(x, z, h) {
   const y = baseHeight(x, z, h);
-  if (x >= -13.18 && x <= -12.34 && Math.abs(z + 8.4) < 0.74)
+  if (x >= -13.18 && x <= -12.34 && Math.abs(z + 12) < 0.74)
     return Math.max(y, 0.042 - (x + 13.18) * 0.185);
   if (
     Math.abs(x + 13) < 0.093 &&
-    z >= -12 &&
-    z <= 16 &&
-    Math.abs(z - 11.22) > 0.79
+    z >= -16 &&
+    z <= 20 &&
+    Math.abs(z - 2.35) > 0.79
   )
     return Math.max(0.02, y);
   return y;
 }
 export function meetingSurface(x, z, kind) {
-  if (z > -13 && z < 16 && x > -32 && x < -6)
+  if (z > -18 && z < 22 && x > -35 && x < -6)
     return x > -13 ? 2 : walkDistance(x, z) < 0 ? 1 : 0;
   return kind;
 }
@@ -166,15 +217,18 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
     rim.rotation.x = Math.PI / 2;
   }
   for (const [x, z] of [
-    [-25.1, -5.1],
-    [-24.85, 3.1],
-    [-20.02, 4.17],
+    [-21.54, -12.46],
+    [-21.9, -11.67],
+    [-19.31, -7.15],
+    [-26.1, -2.98],
   ])
     cone(x, z, green);
   for (const [x, z] of [
-    [-17.6, 4.3],
-    [-16.2, 6.8],
-    [-14, 11.87],
+    [-26.48, 3.17],
+    [-24.7, 4.28],
+    [-17.74, 8.67],
+    [-15.36, 8.22],
+    [-14.14, 6.45],
   ])
     cone(x, z, orange);
   function foam(color, pts) {
@@ -184,119 +238,138 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
     mesh(new T.TubeGeometry(path, 22, 0.041, 9, false), color, 0, 0, 0);
   }
   foam(green, [
-    [-23.3, 3.2],
-    [-22.8, 3.45],
-    [-22.55, 4.38],
+    [-18.47, -12.24],
+    [-19.13, -12.14],
+    [-19.55, -11.4],
   ]);
   foam(0x28bfe9, [
-    [-24.7, 8.7],
-    [-23.1, 9.18],
-    [-21.4, 9.29],
-    [-20.35, 8.96],
+    [-18.08, -5.35],
+    [-17.74, -3.45],
+    [-18.43, -1.59],
+    [-19.82, -0.75],
   ]);
   foam(green, [
-    [-19.2, 4.86],
-    [-19.4, 5.5],
-    [-19.8, 6.04],
+    [-26.43, 1.22],
+    [-25.92, 0.8],
+    [-25.6, 0.3],
+  ]);
+  foam(green, [
+    [-28.21, 3.84],
+    [-27.45, 4.04],
+    [-27, 4.42],
   ]);
   foam(pink, [
-    [-17.23, 13.1],
-    [-15.65, 13.03],
-    [-14.45, 12.4],
+    [-22, 5.6],
+    [-20.4, 6.25],
+    [-18.63, 6.34],
   ]);
   foam(pink, [
-    [-14.84, 9.95],
-    [-13.92, 10.1],
-    [-13.02, 10.04],
+    [-15.07, 1.43],
+    [-14.11, 1.58],
+    [-13.22, 1.55],
   ]);
-  // Concrete pedestal, table and benches, lamp base and equipment cart.
-  const hx = -18.35,
-    hz = 4.99;
-  box(0x9e8e78, hx, 0.01, hz, 1.35, 0.27, 1);
-  box(0xd3c6a9, hx, 0.46, hz, 1.19, 0.71, 0.85);
-  box(0xe2dcca, hx, 0.84, hz, 1.29, 0.085, 0.95);
+  // Stepped stone on the walkway axis, with room for a small car behind it.
+  const { x: hx, z: hz } = stone;
+  box(0x897968, hx, -0.033, hz, 0.76, 0.32, 1.68);
+  box(0xcaba9a, hx, 0.21, hz, 0.67, 0.214, 1.54);
+  box(0xdbc9a7, hx, 0.79, hz, 0.53, 0.97, 1.39);
+  box(0xbda985, hx, 1.275, hz, 0.61, 0.08, 1.48);
+  box(0xe0cfac, hx, 1.37, hz, 0.67, 0.13, 1.55);
+  for (const d of [-1, 1])
+    box(0x776d58, hx + d * 0.269, 0.8, hz, 0.014, 0.55, 1.02);
   for (const [x, z] of tables) {
-    for (let j = -4; j <= 4; j++)
-      box(steel, x, 0.78, z + j * 0.077, 1.88, 0.055, 0.069);
-    for (let d of [-1, 1]) {
-      box(steel, x, 0.445, z + d * 0.58, 1.88, 0.048, 0.26);
-      for (let k of [-1, 1]) {
-        line(
+    const floor = y(x, z);
+    cyl(steel, x, floor + 0.775, z, 0.65, 0.65, 0.055, 32);
+    for (let j = -6; j <= 6; j++)
+      box(
+        0x37454a,
+        x,
+        floor + 0.805,
+        z + j * 0.085,
+        2 * Math.sqrt(0.39 - (j * 0.085) ** 2),
+        0.008,
+        0.05,
+      );
+    for (let k = 0; k < 4; k++) {
+      const angle = (k * Math.PI) / 2,
+        dx = Math.cos(angle),
+        dz = Math.sin(angle);
+      const at = (r, t, h) => [
+        x + dx * r - dz * t,
+        floor + h,
+        z + dz * r + dx * t,
+      ];
+      for (let j = -1; j <= 1; j++)
+        box(
           steel,
-          [x + k * 0.69, 0.75, z + d * 0.36],
-          [x + k * 0.69, 0.035, z + d * 0.54],
-          0.031,
-        );
-        line(
-          steel,
-          [x + k * 0.69, 0.035, z + d * 0.54],
-          [x + k * 0.69, 0.42, z + d * 0.62],
-          0.026,
-        );
+          ...at(0.88 + j * 0.092, 0, 0.435),
+          0.088,
+          0.047,
+          0.98,
+        ).rotation.y = -angle;
+      for (const d of [-0.41, 0.41]) {
+        const pts = [
+          at(0.32, d, 0.75),
+          at(0.46, d, 0.105),
+          at(0.54, d, 0.045),
+          at(0.71, d, 0.045),
+          at(0.85, d, 0.11),
+          at(0.87, d, 0.425),
+        ];
+        for (let j = 1; j < pts.length; j++)
+          line(steel, pts[j - 1], pts[j], 0.025);
       }
     }
   }
-  // Pit tables, toolboxes, soda cups and curbside practice gates.
-  for (const [i, [x, z]] of tables.entries()) {
-    box(i % 2 ? 0x244e65 : 0xa12b34, x - 0.43, 0.9, z, 0.48, 0.18, 0.31);
-    box(steel, x - 0.43, 1, z, 0.5, 0.04, 0.33);
-    cyl(0xeee8cb, x + 0.46, 0.872, z + 0.09, 0.046, 0.032, 0.13);
-    box(steel, x + 0.13, 0.823, z - 0.11, 0.22, 0.045, 0.1);
-    for (const d of [-1, 1])
-      line(
-        steel,
-        [x + d * 0.69, 0.74, z - 0.38],
-        [x + d * 0.69, 0.74, z + 0.38],
-        0.034,
-      );
-  }
-  for (const side of [-1, 1]) {
-    for (let j = 1; j <= 7; j++)
+  // A continuous concrete lip and radial control joints.
+  for (let i = 0; i < 128; i++) {
+    const t = -Math.PI / 2 + (Math.PI * i) / 128,
+      next = t + Math.PI / 128;
+    for (const d of [-1, 1]) {
+      if (d === 1 && Math.abs(t + Math.PI / 256) < 0.068) continue;
+      const [x, z] = arc(t, d * walk.half),
+        [X, Z] = arc(next, d * walk.half);
       box(
-        0xa89b86,
-        walk.end - j * 1.6,
-        0.002,
-        walk.center + side * walk.reach,
-        0.012,
-        0.005,
-        3.16,
-      );
-    for (let j = 1; j <= 6; j++)
-      box(
-        0xa89b86,
-        walk.split,
-        0.002,
-        walk.center + side * j * 1.65,
-        3.16,
-        0.005,
-        0.012,
-      );
+        0xc5ae8c,
+        (x + X) / 2,
+        -0.065,
+        (z + Z) / 2,
+        0.026,
+        0.135,
+        Math.hypot(x - X, z - Z) + 0.005,
+      ).rotation.y = t + Math.PI / 256;
+    }
+    const [x, z] = arc(t),
+      [X, Z] = arc(next);
+    line(0xa4907a, [x, 0.003, z], [X, 0.003, Z], 0.006);
+    if (i % 4 === 0)
+      box(0xa4907a, x, 0.003, z, 2.29, 0.006, 0.012).rotation.y = t;
   }
-  cyl(0xada590, -14.42, 0.02, 9.45, 0.29, 0.31, 0.36);
-  cyl(steel, -14.42, 2.43, 9.45, 0.07, 0.089, 4.55);
-  box(steel, -14.42, 4.7, 9.45, 0.6, 0.16, 0.29);
+  cyl(0xada590, -14.42, 0.02, 0.36, 0.29, 0.31, 0.36);
+  cyl(steel, -14.42, 2.43, 0.36, 0.07, 0.089, 4.55);
+  box(steel, -14.42, 4.7, 0.36, 0.6, 0.16, 0.29);
   for (const h of [0.07, 0.47, 0.84])
-    box(steel, -14.41, h, 8.82, 0.68, 0.045, 0.5);
+    box(steel, -14.41, h, 0.99, 0.68, 0.045, 0.5);
   for (const dx of [-0.29, 0.29])
     for (const dz of [-0.2, 0.2]) {
-      cyl(0xc6cbd1, -14.41 + dx, 0.423, 8.82 + dz, 0.016, 0.016, 0.91);
+      cyl(0xc6cbd1, -14.41 + dx, 0.423, 0.99 + dz, 0.016, 0.016, 0.91);
       cyl(
         steel,
         -14.41 + dx,
         -0.043,
-        8.82 + dz,
+        0.99 + dz,
         0.058,
         0.058,
         0.038,
       ).rotation.z = Math.PI / 2;
     }
-  box(0x315c62, -14.42, 0.565, 8.82, 0.47, 0.14, 0.34);
+  box(0x315c62, -14.42, 0.565, 0.99, 0.47, 0.14, 0.34);
   for (const [a, b] of [
-    [-12, 10.43],
-    [12.01, 16],
+    [-16, 1.56],
+    [3.14, 20],
   ])
     box(0xc92b34, -13, -0.052, (a + b) * 0.5, 0.185, 0.145, b - a);
-  const board = box(0xc3aa80, -12.76, -0.052, -8.4, 0.855, 0.034, 1.48);
+  const board = box(0xc3aa80, -12.76, -0.052, -12, 0.855, 0.034, 1.48);
   board.rotation.z = -0.183;
   for (let j = 0; j < 5; j++) {
     let x = -12.48 - j * 0.145;
@@ -304,7 +377,7 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
       0x97795a,
       x,
       0.043 - (x + 13.18) * 0.185,
-      -8.4,
+      -12,
       0.005,
       0.002,
       1.44,
@@ -312,10 +385,10 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
   }
   // Expansion seams and scattered leaves around the turn.
   for (let i = 0; i < 2; i++)
-    box(0x968a76, -28 - i * 1.65, 0.003, 2, 0.011, 0.006, 2.34);
-  for (let i = 0; i < 380; i++) {
-    const x = -25.8 + rand() * 12.4,
-      z = 0.93 + rand() * 11.9;
+    box(0x968a76, -31.1 - i * 1.65, 0.003, 2, 0.011, 0.006, 2.34);
+  for (let i = 0; i < 720; i++) {
+    const x = -30 + rand() * 17,
+      z = -15 + rand() * 32;
     const leaf = box(
       [0xb68b39, 0x94704c, 0xe1b64f, 0x81773b][i % 4],
       x,

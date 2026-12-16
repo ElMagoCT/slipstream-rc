@@ -1,3 +1,4 @@
+import { palms, lawnTrees } from "./meeting";
 import { baseHeight, meetingSurface, addProps, dressMeeting } from "./meeting";
 import * as T from "three";
 import { batch } from "./models";
@@ -193,12 +194,30 @@ export function buildScenery(scene, layout, course, gravel, grass) {
       brush.fill();
     }
   }
+  // Keep the canopies separate so a high camera can see the lawn.
+  const crowns = new T.Group();
+  if (campus) {
+    scene.add(crowns);
+    scene.userData.crowns = crowns;
+  }
+  function canopyPart(x, z, part) {
+    if (campus && x < -11 && x > -37 && Math.abs(z - 2) < 22) crowns.add(part);
+  }
   function palm(x, z, h) {
     drawTree(x, z, h, true);
     let H = y(x, z);
-    cyl(0x8a6847, x, H + h / 2, z, 0.185, 0.31, h, 10);
+    cyl(0x8a6847, x, H + 0.55, z, 0.3, 0.31, 1.1, 10);
+    canopyPart(
+      x,
+      z,
+      cyl(0x8a6847, x, H + (h + 1.1) / 2, z, 0.185, 0.3, h - 1.1, 10),
+    );
     for (let i = 0; i < 9; i++)
-      cyl(0x5a432a, x, H + h - 0.23 * i, z, 0.245, 0.32, 0.21, 9);
+      canopyPart(
+        x,
+        z,
+        cyl(0x5a432a, x, H + h - 0.23 * i, z, 0.245, 0.32, 0.21, 9),
+      );
     for (let i = 0; i < 19; i++) {
       let t = i * 2.4,
         q = 2.6 + rand() * 1.7,
@@ -237,25 +256,35 @@ export function buildScenery(scene, layout, course, gravel, grass) {
       geo.computeVertexNormals();
       let m = material([0x496527, 0x304f24, 0x728634, 0x435c2f][i % 4]);
       m.side = T.DoubleSide;
-      mesh(geo, m, 0, 0, 0);
+      let frond = mesh(geo, m, 0, 0, 0);
+      canopyPart(x, z, frond);
     }
   }
   function tree(x, z, h) {
     drawTree(x, z, h, false);
     let H = y(x, z);
-    cyl(0x674834, x, H + h * 0.28, z, 0.24, 0.57, h * 0.56, 9);
+    cyl(0x674834, x, H + 0.55, z, 0.42, 0.54, 1.1, 9);
+    canopyPart(
+      x,
+      z,
+      cyl(0x674834, x, H + h * 0.28 + 0.55, z, 0.24, 0.42, h * 0.56 - 1.1, 9),
+    );
     for (let j = 0; j < 19; j++) {
       let t = j * 2.4,
         dx = Math.sin(t) * h * 0.24,
         dz = Math.cos(t) * h * 0.24;
       if (j < 6)
-        line(
-          0x614031,
-          [x, H + 0.29 * h, z],
-          [x + dx, H + 0.65 * h, z + dz],
-          0.17,
+        canopyPart(
+          x,
+          z,
+          line(
+            0x614031,
+            [x, H + 0.29 * h, z],
+            [x + dx, H + 0.65 * h, z + dz],
+            0.17,
+          ),
         );
-      blob(
+      const leaf = blob(
         [0x395b25, 0x4a692c, 0x577733, 0x648141][j % 4],
         x + dx,
         H + 0.68 * h + rand() * h * 0.28,
@@ -265,6 +294,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
         h * 0.22,
         1,
       );
+      canopyPart(x, z, leaf);
     }
   }
   // Each vertex and tire sample uses the same elevation function.
@@ -571,10 +601,10 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     panel("BROPHY", -0.18, 5.1, 34.6, 10.5, 2.28, -pi / 2);
     panel("RC CLUB", -1.91, 4.56, 13.2, 3.58, 0.91, -pi / 2);
     for (let z of [-2, 6])
-      for (let i = 0; i < 6; i++)
-        if (z === 6 && i === 5) tree(-22.5, 6, 7.9);
-        else palm(-66 + i * 7.25, z, 10.6 + rand() * 4);
-    for (let z of [-39, -26, -12, 14, 28, 40]) tree(-15, z, 9 + rand() * 4);
+      for (let i = 0; i < 5; i++) palm(-66 + i * 7.25, z, 10.6 + rand() * 4);
+    for (const [x, z, h] of lawnTrees) tree(x, z, h);
+    for (const [x, z] of palms) palm(x, z, 10.7 + rand() * 3);
+    for (let z of [-39, -26, -18.7, 22, 28, 40]) tree(-15, z, 9 + rand() * 4);
     for (let x of [-64, -57, -50, -43, -36, -29, -22])
       palm(x, 45, 12 + rand() * 4);
     for (let x = -65; x < -12; x += 2.9)
@@ -758,6 +788,12 @@ export function buildScenery(scene, layout, course, gravel, grass) {
         }
   }
   if (campus) {
+    batch(crowns);
+    for (const leaf of crowns.children) {
+      leaf.material = leaf.material.clone();
+      leaf.material.transparent = true;
+      leaf.material.forceSinglePass = true;
+    }
     dressMeeting({ y, box, cyl, line, mesh, rand });
     addProps(obstacles);
   }

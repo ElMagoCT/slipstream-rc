@@ -3,7 +3,7 @@ import { shore } from "./terrain";
 import { land, materials, channel, pools, islands } from "./river";
 import { ground } from "./terrain";
 import { instructor, pointOut, clearGuidePosition } from "./instructor";
-import { drawWalk, tables, meetingViews } from "./meeting";
+import { drawWalk, meetingViews } from "./meeting";
 import { models, selectModel, setupModel, picker } from "./catalog";
 import { help } from "./guide";
 import { splitBoards } from "./markers";
@@ -306,7 +306,7 @@ const save = () => {
           : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
     }),
   bestKey = () =>
-    (campus() && !cfg.boat ? "pb6-" : "pb5-") +
+    (campus() && !cfg.boat ? "pb7-" : "pb5-") +
     variant() +
     "-" +
     cfg.layout +
@@ -428,6 +428,7 @@ function restart(go = true) {
     stand.set(...w.site.stand);
     stand.y += elevation(cfg.layout, stand.x, stand.z);
   }
+  if (w.meeting) stand.set(-6.2, 2.55, 1.9);
   if (w.basin && w.boat) stand.set(w.basin.stand[0], 2.3, w.basin.stand[1]);
   if (!w.river && !w.site && !w.indoor && !cfg.timed && cfg.kind === 2) {
     s.x = -22 * w.extent;
@@ -436,7 +437,7 @@ function restart(go = true) {
     stand.set(-17 * w.extent, 1.8, 4);
   }
   if (shortcut === "skip" && cfg.layout === 5 && !cfg.boat && !cfg.timed) {
-    s.x = -28;
+    s.x = -31;
     s.z = 2;
     s.yaw = Math.PI / 2;
     s.height = s.support = ground(w, s.x, s.z, false);
@@ -558,7 +559,7 @@ function visit(index) {
   menu = "Explore";
   ui.classList.add("scouting");
   snap = true;
-  let pts = w.road.map((a) => elevation(cfg.layout, a.p.x, a.p.z));
+  let pts = w.road.map((a) => ground(w, a.p.x, a.p.z, true));
   ui.innerHTML =
     "<header><div class=logo>Slipstream <em>RC</em></div>" +
     btn("returnMap", xbox() ? "Setup　B" : "Setup　Esc") +
@@ -1572,8 +1573,8 @@ function hudUpdate() {
   c.translate(240, 160);
   if (w.site || w.basin) {
     let [a, b, z1, z2] =
-      w.meeting && s.x > -34 && s.x < -5 && s.z > -13 && s.z < 16
-        ? [-34, -4, -13, 16]
+      w.meeting && s.x > -34 && s.x < -5 && s.z > -18 && s.z < 22
+        ? [-37, -2, -18, 22]
         : w.basin?.bounds || w.site.bounds;
     scale = Math.min(437 / (b - a), 289 / (z2 - z1));
     c.translate((-scale * (a + b)) / 2, (-scale * (z1 + z2)) / 2);
@@ -1659,14 +1660,6 @@ function hudUpdate() {
   }
   if (campus()) {
     drawWalk(c);
-    c.fillStyle = "#272f34";
-    for (let [x, z] of tables) c.fillRect(x - 0.94, z - 0.72, 1.88, 1.44);
-    c.fillStyle = "#d24a40";
-    c.fillRect(-13.1, -12, 0.18, 22.4);
-    c.fillRect(-13.1, 12, 0.18, 4);
-    c.fillStyle = "#ffda9a";
-    c.fillRect(-13.18, -9.14, 0.84, 1.48);
-    c.fillRect(-19, 4.49, 1.3, 1);
   }
   c.beginPath();
   for (let { p } of w.road) c.lineTo(p.x, p.z);
@@ -1735,6 +1728,14 @@ function draw(dt, input) {
     cs = Math.cos(s.yaw);
   if (b || s.skimming || w.wake)
     (w.wake ??= createWake(scene))(s, tape, w.spec);
+  const crowns = scene.userData.crowns;
+  if (crowns) {
+    const overhead = (tour === 0 && w.meeting) || (running && cfg.cam === 3);
+    for (const mesh of crowns.children) {
+      mesh.material.opacity = overhead ? 0.095 : 1;
+      mesh.material.depthWrite = !overhead;
+    }
+  }
   w.guide.visible = !!(cfg.line && (running || tour >= 0) && !lesson);
   if (w.boards) w.boards.visible = !!cfg.timed || w.indoor;
   w.ramps.visible = !cfg.timed;
@@ -1752,7 +1753,7 @@ function draw(dt, input) {
     const pt = w.gates[0].p;
     pos.set(pt.x, ground(w, pt.x, pt.z, true), pt.z);
     if (w.indoor) pos.set(-9, 0, 4);
-    if (w.meeting) pos.set(-19, 0, -8.4);
+    if (w.meeting) pos.copy(w.gates[0].p);
   }
   if (display && b) {
     // Open water, well clear of the free-drive launch ramps.
@@ -1839,18 +1840,21 @@ function draw(dt, input) {
   sun.target.position.copy(pos);
   target.visible = !!(running && (cfg.timed || w.indoor || w.meeting));
   target.position.copy(w.gates[s.next % w.gates.length].p);
-  target.position.y =
-    (w.indoor && !b
-      ? indoorFloor(target.position.x, target.position.z) + 0.45
-      : (b
-          ? 0
-          : elevation(
-              cfg.layout,
-              target.position.x,
-              target.position.z,
-              w.extent,
-            )) + (cfg.layout === 6 ? 0.62 : 1)) +
-    0.04 * Math.cos(elapsed * 4);
+  target.position.y = w.meeting
+    ? ground(w, target.position.x, target.position.z, true) +
+      0.49 +
+      0.03 * Math.cos(elapsed * 4)
+    : (w.indoor && !b
+        ? indoorFloor(target.position.x, target.position.z) + 0.45
+        : (b
+            ? 0
+            : elevation(
+                cfg.layout,
+                target.position.x,
+                target.position.z,
+                w.extent,
+              )) + (cfg.layout === 6 ? 0.62 : 1)) +
+      0.04 * Math.cos(elapsed * 4);
   target.quaternion.copy(camera.quaternion);
   let j = s.t * 20,
     i = Math.floor(j),
@@ -2044,7 +2048,8 @@ function draw(dt, input) {
   if (running && !b && w.river && cfg.cam === 0)
     eye.y = Math.max(eye.y, land(eye.x, eye.z, w.river(eye.x, eye.z)) + 0.23);
   if (running && !b && (w.site || w.relief) && cfg.cam === 0) {
-    const h = (x, z) => elevation(cfg.layout, x, z, w.extent);
+    const h = (x, z) =>
+      campus() ? ground(w, x, z, true) : elevation(cfg.layout, x, z, w.extent);
     eye.y = Math.max(
       h(eye.x, eye.z) + 0.23,
       eye.y + h(eye.x, eye.z) - h(s.x, s.z),
@@ -2066,8 +2071,8 @@ function draw(dt, input) {
       for (let o of w.objects) {
         if (o.bottom && pos.y < o.bottom - 0.18) {
           if (
-            Math.abs(pos.x - o.x) < o.a + 0.35 &&
-            Math.abs(pos.z - o.z) < o.b + 0.35
+            Math.abs(pos.x - o.x) < (o.r || o.a) + 0.35 &&
+            Math.abs(pos.z - o.z) < (o.r || o.b) + 0.35
           )
             camera.position.y = Math.min(camera.position.y, o.bottom - 0.07);
           continue;
@@ -2102,7 +2107,14 @@ function draw(dt, input) {
     camera.position.y = Math.max(
       camera.position.y,
       (!b && (w.site || w.relief)
-        ? elevation(cfg.layout, camera.position.x, camera.position.z, w.extent)
+        ? campus()
+          ? ground(w, camera.position.x, camera.position.z, true)
+          : elevation(
+              cfg.layout,
+              camera.position.x,
+              camera.position.z,
+              w.extent,
+            )
         : pos.y) +
         0.18 * unit,
     );

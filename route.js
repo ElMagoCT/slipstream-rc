@@ -33,7 +33,8 @@ function shortCourse(layout, coords) {
     case 5:
       return [
         [-46, 2],
-        [-25, 2],
+        [-30, 2],
+        [-26.3, -0.25],
         [-23, -10],
         [-38, -13],
         [-30, -24],
@@ -171,6 +172,7 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     const path = [
       [-46, 2],
       [-30, 1],
+      [-26.6, -0.25],
       [-18, 0],
       [-8, 0],
       ...sites[6].path.slice(1),

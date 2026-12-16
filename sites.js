@@ -16,8 +16,10 @@ export const sites = {
     sky: 2,
     path: [
       [-46, 2],
-      [-28, 2],
-      [-19, -4],
+      [-31, 2],
+      [-27.3, 0.1],
+      [-23.3, -0.2],
+      [-18, -4],
       [-20, -27],
       [-28, -42],
       [-50, -42],
@@ -227,9 +229,8 @@ export function siteObjects(l) {
       for (let x of [4, 18.8]) for (let z of [5.4, 20.65]) round(x, d * z, 0.5);
     }
     for (let z of [-2, 6])
-      for (let i = 0; i < 6; i++)
-        if (i !== 5 || z !== 6) round(-66 + i * 7.25, z, 0.31);
-    for (let z of [-39, -26, -12, 14, 28, 40]) round(-15, z, 0.68);
+      for (let i = 0; i < 5; i++) round(-66 + i * 7.25, z, 0.31);
+    for (let z of [-39, -26, -18.7, 22, 28, 40]) round(-15, z, 0.68);
     for (let x of [-64, -57, -50, -43, -36, -29, -22]) round(x, 45, 0.33);
     for (let x of [-58, -39, -20]) rect(x, 64, 0.42, 0.42);
     for (let d of [-1, 1])
@@ -257,7 +258,7 @@ export function resolveContact(s, w, x, z) {
           (s.height == null
             ? 1.8
             : Math.max(0.09, w.spec.cg * 2.6, w.spec.track * 0.72)) <
-          (o.bottom || 0))
+          (o.bottom ?? -Infinity))
     )
       continue;
     if (

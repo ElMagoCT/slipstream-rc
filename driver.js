@@ -268,6 +268,8 @@ export function positionDriver(w, s, timed, near = false) {
   if (w.boat && w.basin) {
     let [x, z] = w.basin.stand;
     feet.set(x, surface(w, x, z, timed), z);
+  } else if (w.meeting && !near) {
+    feet.set(-6.2, surface(w, -6.2, 1.9, timed), 1.9);
   } else if (w.boat && w.river) {
     const z = w.layout === 10 ? 38 : 16.9;
     feet.set(0, land(0, z, w.river(0, z)), z);

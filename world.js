@@ -4,7 +4,7 @@ import { waterDetails } from "./waters";
 import { shore as lakeBank } from "./terrain";
 import { makeCurbs, drawCurbs } from "./curbs";
 import { riverScene } from "./river";
-import { showroom } from "./showcase";
+
 import { makeDriver, dock } from "./driver";
 import { sites, elevation } from "./sites";
 import { buildScenery } from "./scenery";
@@ -40,19 +40,29 @@ function skyFor(layout) {
   }
   return [skies[layout], envs[layout]];
 }
-let gravel = tex("gravel"),
-  grass = tex("grass");
-grass.repeat.set(36, 36);
+let gravel,
+  grass,
+  resolution = 1;
 const V = T.Vector3;
-export const renderer = new T.WebGLRenderer({
+export const camera = new T.PerspectiveCamera(55, 1, 0.018, 600);
+export let renderer;
+function initRenderer() {
+  if (renderer) return;
+  renderer = new T.WebGLRenderer({
     antialias: true,
     powerPreference: "high-performance",
-  }),
-  camera = new T.PerspectiveCamera(55, 1, 0.018, 600);
-document.body.prepend(renderer.domElement);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
+  });
+  document.body.prepend(renderer.domElement);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  gravel = tex("gravel");
+  grass = tex("grass");
+  grass.repeat.set(36, 36);
+  resize(resolution);
+}
 export function resize(res) {
+  resolution = res;
+  if (!renderer) return;
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * res);
@@ -82,6 +92,7 @@ export function build(
   track = 0,
   season = "original",
 ) {
+  initRenderer();
   const style = seasonStyle(layout, season);
   const site = sites[layout],
     indoor = layout === 4,
@@ -450,12 +461,7 @@ export function build(
   dust.frustumCulled = false;
   dust.count = 0;
   scene.add(dust);
-  let display;
-  function preview(index) {
-    return (display ??= showroom(spec, index, color, skyFor, grass, gravel));
-  }
   function dispose() {
-    display?.dispose();
     let materials = new Set();
     scene.traverse((o) => {
       if (o.isReflector) o.dispose();
@@ -497,7 +503,7 @@ export function build(
     river,
     basin,
     meeting,
-    preview,
+
     dispose,
   };
   world.curbs = makeCurbs(world);

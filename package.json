@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "previews": "node bake-previews.cjs",
     "controller": "node controller-test.cjs",
     "tracks": "esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs --tracks",
     "measure": "esbuild report.js --bundle --platform=node --outfile=dist/report.cjs && node dist/report.cjs",

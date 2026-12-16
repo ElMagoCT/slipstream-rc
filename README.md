@@ -4,6 +4,8 @@
 
 All ten maps support both cars and boats. Use the named arrows under the vehicle and the map previews at the bottom to switch independently. Click the center map for the full list. With an Xbox controller, use LB and RB for vehicles, D-pad up and down for maps, and left and right for tracks. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
 
+The Drive menu uses vehicle stills and map photos. Open Garage to rotate the model or change paint. Explore loads the full scenery at supported venues. Drive and Launch use the selected course at the resolution chosen in Settings.
+
 ## Seasons
 
 Choose **Season** beside **Track** on the Drive screen. Press **Y** on the keyboard or Xbox controller to cycle through the choices. Auto uses the local month, with spring starting in March, summer in June, autumn in September and winter in December. Original restores the previous scenery. The choice is saved with your setup.
@@ -142,7 +144,7 @@ Select joystick mode on the radio, focus the game and press a controller button.
 
 ## Development
 
-After building, run **node season-test.cjs** to check seasonal selection and persistence across the ten maps in muted Chrome. Run **npm run measure** for the reference performance table and response checks across 65 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
+Run **npm run previews** after changing the vehicle meshes or factory paint. The browser and Windows builds share the generated WebP images in docs. After building, run **node browse-test.cjs** to verify that browsing stock vehicles does not render the world or request its textures. Run **node season-test.cjs** to check seasonal selection and persistence across the ten maps in muted Chrome. Run **npm run measure** for the reference performance table and response checks across 65 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
 
 Use Node.js 24 and npm on Windows. Run **npm ci**, then **npm start**. Use **npm test** for motion checks and a desktop smoke test with simulated radio input. **npm run package** builds the Windows folder. **npm run build** refreshes the browser bundle under docs for GitHub Pages.
 

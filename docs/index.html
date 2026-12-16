@@ -725,6 +725,19 @@
 #home .routePick select{font:600 15px Barlow;min-width:0;max-width:100%;width:100%;padding:2px 0;border:0;background:transparent;text-overflow:ellipsis}
 #home .routePick option{background:#122430;color:white}
 @media(max-width:940px),(max-aspect-ratio:11/10){#home .routePick{width:min(480px,88vw)}}
+
+#selectionScene{position:fixed;inset:0;overflow:hidden;background:#101e29;pointer-events:none}
+.venuePhoto{position:absolute;inset:-3%;background:center / cover no-repeat;filter:blur(7px);opacity:.79}
+#selectionScene[data-season=winter] .venuePhoto{filter:blur(7px) saturate(.66) brightness(1.1)}
+#selectionScene[data-season=autumn] .venuePhoto{filter:blur(7px) sepia(.46) saturate(1.5)}
+#selectionScene[data-season=spring] .venuePhoto{filter:blur(7px) saturate(1.25)}
+#selectionScene:before{content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse 46% 42% at 72% 44%,#96d3ed2e,transparent),linear-gradient(#07152477,transparent 29%,#101e2940 49%,#0d1a27dd 73%,#08131fed)}
+.vehicleStand{width:min(52vw,91vh);position:absolute;left:71.5%;top:43%;transform:translate(-50%,-50%);z-index:2;aspect-ratio:16/9}
+.vehicleStand:before{content:"";position:absolute;inset:73% 3% -1%;background:radial-gradient(ellipse,#071015e6,transparent 69%);transform:rotate(-6deg)}
+.vehicleStand img,.vehicleStand canvas{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 9px 6px #07101966)}
+#selectionScene.editing .vehicleStand{top:50%;width:min(53vw,100vh)}
+@media(max-width:940px){.vehicleStand{left:76%;width:45vw;top:46%}}
+@media(max-aspect-ratio:11/10){.vehicleStand,#selectionScene.editing .vehicleStand{left:72%;top:21%;width:50vw}}
 </style>
   <body>
     <div id="hud" hidden>
@@ -752,6 +765,6 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js?v=3.1.0"></script>
+    <script src="bundle.js?v=3.1.1"></script>
   </body>
 </html>

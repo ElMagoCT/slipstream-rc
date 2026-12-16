@@ -1,3 +1,4 @@
+import { displayPreview, hidePreview, rotatePreview } from "./browse";
 import { seasonPicker, seasons } from "./seasons";
 import { basinFor, wetDistance, planingSpeed } from "./waters";
 import { shore } from "./terrain";
@@ -8,7 +9,7 @@ import { drawWalk, meetingViews } from "./meeting";
 import { models, selectModel, setupModel, picker } from "./catalog";
 import { help } from "./guide";
 import { splitBoards } from "./markers";
-import { tracks } from "./route";
+import { courseData, tracks } from "./route";
 import { createWake } from "./wake";
 import { placeStand, driverView, positionDriver, moveDriver } from "./driver";
 import { views, courseView } from "./tour";
@@ -70,7 +71,7 @@ function chooseSeason(value) {
   if (!seasons.includes(value) || value === cfg.season) return;
   cfg.season = value;
   save();
-  load();
+  updateSelection();
   show();
   if (seasonLink && location.protocol === "https:") {
     const url = new URL(location.href);
@@ -175,28 +176,17 @@ function card(d) {
     "</span></button>"
   );
 }
-function animateScene(d) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  renderer.domElement.animate(
-    [
-      { opacity: 0.32, transform: "translateX(" + d * 5 + "%) scale(1.11)" },
-      { opacity: 1, transform: "none" },
-    ],
-    { duration: 410, easing: "ease-out" },
-  );
-}
 function moveMap(d) {
   const i = adjacent(d);
   cfg.layout = i;
   save();
-  load();
+  updateSelection();
   show();
-  animateScene(d);
 }
 function choose(id, cell) {
   selected = selectModel(cfg, id, cell);
   save();
-  load();
+  updateSelection();
   show();
 }
 function cycle(delta) {
@@ -204,7 +194,6 @@ function cycle(delta) {
     models[(models.indexOf(selected) + delta + models.length) % models.length]
       .id,
   );
-  animateScene(delta);
 }
 let lesson = null,
   pointers = null,
@@ -214,7 +203,7 @@ function endLesson(skip) {
   localStorage.setItem("inCarGuide", "yes");
   Object.assign(cfg, lessonSnapshot);
   selected = selectModel(cfg, cfg.selected);
-  load();
+  updateSelection();
   show();
   if (!skip)
     pointers = pointOut(() => {
@@ -229,7 +218,7 @@ function beginDrive() {
   cfg.startCam = 5;
   delete cfg.landMap;
   selected = selectModel(cfg, "car0");
-  load();
+  updateSelection();
   restart();
   lesson = instructor(endLesson);
 }
@@ -274,7 +263,7 @@ function changeTrack(i) {
   }
   cfg.trackPicks[trackId()] = i;
   save();
-  load();
+  updateSelection();
   show();
 }
 let practice = false,
@@ -343,6 +332,7 @@ ui.addEventListener("pointermove", (e) => {
   if (dragX !== null) {
     orbit += (e.clientX - dragX) * 0.009;
     dragX = e.clientX;
+    rotatePreview(orbit);
   }
 });
 ui.addEventListener("lostpointercapture", () => (dragX = null));
@@ -397,35 +387,69 @@ function rival() {
       ? best
       : pace[cfg.boat * 2 + cfg.layout];
 }
-function load() {
-  if (
-    w &&
-    menu === "Drive" &&
-    !running &&
-    !active &&
-    w.layout !== cfg.layout &&
-    !matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    const canvas = renderer.domElement;
-    const fade = document.createElement("canvas");
-    fade.width = canvas.width;
-    fade.height = canvas.height;
-    renderer.render(w.scene, camera);
-    fade.getContext("2d").drawImage(canvas, 0, 0);
-    fade.style.cssText =
-      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
-    canvas.after(fade);
-    const dir = adjacent(-1) === w.layout ? -1 : 1;
-    requestAnimationFrame(() => {
-      const anim = fade.animate(
-        [
-          { opacity: 1, transform: "none" },
-          { opacity: 0, transform: "translateX(" + dir * 6 + "%)" },
-        ],
-        { duration: 440, easing: "ease-out" },
-      );
-      anim.onfinish = () => fade.remove();
+// Selection changes only compute labels. Keep at most the last used world
+// so returning from Explore or restarting does not rebuild the same map.
+const summaries = new Map();
+let info, worldKey, lastRecordKey;
+function selectionKey() {
+  return [
+    cfg.layout,
+    cfg.boat,
+    trackPick(),
+    selected.id,
+    cfg.batteries[selected.id],
+    cfg.season,
+  ].join("/");
+}
+function selectedPaint() {
+  const color = tune().color;
+  return info.meeting && selected.id === "car0" && color === "#ff4731"
+    ? "#1548df"
+    : color;
+}
+function updateSelection() {
+  const key = trackId() + "-" + trackPick();
+  if (!summaries.has(key)) {
+    const layout = cfg.layout,
+      site = sites[layout],
+      indoor = layout === 4;
+    const extent =
+      layout >= 9 ? 1.28 : site?.extent || [1, 1, 1.75, 2.4, 1][layout];
+    const route = courseData(
+      cfg.boat,
+      layout,
+      extent,
+      indoor,
+      trackPick(),
+      true,
+    );
+    summaries.set(key, {
+      layout,
+      site,
+      extent,
+      indoor,
+      river: !!route.river,
+      basin: route.basin,
+      meeting: route.meeting,
+      count: route.count,
     });
+  }
+  info = summaries.get(key);
+  active = running = false;
+  carrying = null;
+  const recordKey = cfg.timed ? bestKey() : null;
+  if (lastRecordKey !== recordKey) {
+    lastRecordKey = recordKey;
+    best = recordKey
+      ? JSON.parse(localStorage.getItem(recordKey) || "null")
+      : null;
+  }
+}
+function ensureWorld() {
+  const key = selectionKey();
+  if (worldKey === key && w) {
+    w.car.paint.color.set(selectedPaint());
+    return false;
   }
   w?.dispose();
   w = build(
@@ -436,13 +460,13 @@ function load() {
     trackPick(),
     cfg.season,
   );
-  if (w.meeting && selected.id === "car0" && tune().color === "#ff4731")
-    w.car.paint.color.set("#1548df");
+  worldKey = key;
+  w.car.paint.color.set(selectedPaint());
   if (!w.boat && !w.meeting && !w.river) w.boards = splitBoards(w.scene, w);
-  best = JSON.parse(localStorage.getItem(bestKey()) || "null");
-  restart(false);
+  return true;
 }
 function restart(go = true) {
+  ensureWorld();
   carrying = null;
   cfg.cam = cfg.startCam;
   clearTape();
@@ -511,6 +535,7 @@ function sound() {
 let requireNeutral = false,
   buttons = [];
 function play() {
+  hidePreview();
   tour = -1;
   $("speed").textContent = "0";
   requireNeutral = !!current() && Math.abs(read()[1]) > 0.1;
@@ -580,6 +605,8 @@ function assist() {
   );
 }
 function visit(index) {
+  hidePreview();
+  if (tour < 0) restart(false);
   let group = w.meeting ? meetingViews : views[cfg.layout];
   if (!group) return;
   tour = (index + group.length) % group.length;
@@ -654,6 +681,17 @@ function show(page = "Drive") {
     t.chop ??= 20;
     t.ballast ??= 0;
   }
+  if (!active || page === "Garage")
+    displayPreview(
+      cfg.layout,
+      selected,
+      profile(),
+      selectedPaint(),
+      cfg.season,
+      page === "Garage",
+      orbit,
+    );
+  else hidePreview();
   if (home)
     panel =
       "<div id=home><div>" +
@@ -728,7 +766,7 @@ function show(page = "Drive") {
                         : (b ? "Lake" : "Land") +
                           "　" +
                           (i === cfg.layout
-                            ? w.gates.length
+                            ? info.count
                             : [24, 28, 36, 40][i]) +
                           " gates") +
               "</option>",
@@ -754,7 +792,7 @@ function show(page = "Drive") {
       "</div>" +
       '<div class="row">' +
       options("timed", ["Free drive", "Time trial"]) +
-      (w.site ? btn("tour", "Explore ↗") : "") +
+      (info.site ? btn("tour", "Explore ↗") : "") +
       "</div>" +
       "<div class=row>" +
       btn("go", (b ? "Launch" : "Drive") + "　 →", false, "cta") +
@@ -834,7 +872,7 @@ function show(page = "Drive") {
         (s.finish
           ? cfg.layout >= 2 || trackPick()
             ? "<p>" +
-              (w.indoor
+              (info.indoor
                 ? "Gate penalties　 +" + s.penalty + " s"
                 : "Course complete") +
               "</p>"
@@ -875,21 +913,21 @@ function show(page = "Drive") {
               (rival() === best ? "Personal ghost" : "Pace　 " + fmt(rival().t))
             : "")
         : b
-          ? w.basin
-            ? w.basin.name + "　 /　 " + w.gates.length + " gates"
-            : w.layout === 10
+          ? info.basin
+            ? info.basin.name + "　 /　 " + info.count + " gates"
+            : info.layout === 10
               ? "Lagoon　 /　 Island channels"
-              : w.river
+              : info.river
                 ? "Three ponds　 /　 River channel"
                 : "Launch ramps　 /　 Open lake"
-          : w.river
+          : info.river
             ? "Bank trails　 /　 Mixed surfaces"
-            : w.site
-              ? w.site.label + "　 /　 " + w.gates.length + " gates"
-              : w.indoor
-                ? w.gates.length + " gates　 /　 +2 s per contact"
+            : info.site
+              ? info.site.label + "　 /　 " + info.count + " gates"
+              : info.indoor
+                ? info.count + " gates　 /　 +2 s per contact"
                 : cfg.kind === 2
-                  ? "Crawl trail　 /　 " + Math.round(42 * w.extent) + " m"
+                  ? "Crawl trail　 /　 " + Math.round(42 * info.extent) + " m"
                   : "Jumps　 /　 Open park"
       : xbox()
         ? "B　 Back"
@@ -944,27 +982,28 @@ function show(page = "Drive") {
     );
   });
   set("exit", () => {
-    restart(false);
+    updateSelection();
+    clearTape();
     show();
   });
   if ($("season")) $("season").onchange = (e) => chooseSeason(e.target.value);
   if ($("track")) $("track").onchange = (e) => changeTrack(+e.target.value);
   if ($("venue"))
     $("venue").onchange = (e) => {
-      const d = +e.target.value > cfg.layout ? 1 : -1;
       cfg.layout = +e.target.value;
-      animateScene(d);
       save();
-      load();
+      updateSelection();
       show();
     };
   if ($("esc")) {
     $("esc").value = String(+cfg.immediate);
     $("esc").onchange = (e) => {
       cfg.immediate = e.target.value === "1";
-      s.gear = "N";
-      s.pull = false;
-      s.reverseWindow = 0;
+      if (s) {
+        s.gear = "N";
+        s.pull = false;
+        s.reverseWindow = 0;
+      }
       save();
     };
     $("guideLine").checked = cfg.line;
@@ -995,14 +1034,7 @@ function show(page = "Drive") {
 
           if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
           save();
-          if (k === "pack" || k === "size" || k === "timed") {
-            w.spec = profile();
-            w.car.root.scale.setScalar(w.spec.scale);
-            w.ghost.root.scale.setScalar(w.spec.scale);
-            w.car.paint.color.set(tune().color);
-            best = JSON.parse(localStorage.getItem(bestKey()) || "null");
-            restart(false);
-          } else load();
+          updateSelection();
         }
         show(page);
       });
@@ -1010,13 +1042,13 @@ function show(page = "Drive") {
     o.onclick = () => {
       t.color = o.dataset.paint;
       save();
-      w.car.paint.color.set(t.color);
+      if (active) w.car.paint.color.set(selectedPaint());
       show(page);
     };
   set("stock", () => {
     delete cfg.setups[variant()];
     if (b) tune().color = boatInfo().color || "#00bcea";
-    w.car.paint.color.set(tune().color);
+    if (active) w.car.paint.color.set(selectedPaint());
     save();
     show(page);
   });
@@ -1290,7 +1322,7 @@ onkeydown = (e) => {
     ) {
       cfg.layout = cfg.layout === 5 ? 6 : 5;
       save();
-      load();
+      updateSelection();
       restart();
       return;
     }
@@ -1738,20 +1770,7 @@ let aim = new V(),
   last = performance.now(),
   nextHud = 0;
 function draw(dt, input) {
-  const display = !running && tour < 0 && !active && !review;
-  const slot = models.indexOf(selected);
-  if (display && !cfg.boat && menu !== "Drive") {
-    w.preview(slot).render(
-      renderer,
-      camera.aspect,
-      elapsed,
-      menu === "Garage" ? orbit : 0,
-      w.car.paint.color,
-    );
-    snap = true;
-    return;
-  }
-
+  if (!running && tour < 0 && (!active || menu === "Garage")) return;
   let { car, ghost, sun, time, target, dust, scene } = w,
     b = cfg.boat,
     spd = Math.abs(s.v),
@@ -1780,26 +1799,6 @@ function draw(dt, input) {
     ),
     fw = new V(-sn, 0, -cs),
     right = new V(cs, 0, -sn);
-  if (display && !b) {
-    const pt = w.gates[0].p;
-    pos.set(pt.x, ground(w, pt.x, pt.z, true), pt.z);
-    if (w.indoor) pos.set(-9, 0, 4);
-    if (w.meeting) pos.copy(w.gates[0].p);
-  }
-  if (display && b) {
-    // Open water, well clear of the free-drive launch ramps.
-    pos.set(
-      w.basin ? w.basin.x : w.river ? 0 : -5 + (slot % 6),
-      unit * (0.008 + 0.002 * Math.sin(elapsed * 2)),
-      w.basin
-        ? w.basin.z
-        : w.layout === 10
-          ? 20
-          : w.river
-            ? 0
-            : 18 + (slot % 4),
-    );
-  }
   time.value = b && running ? s.t : elapsed;
   if (w.drift) w.drift(s.started && active ? s.t : elapsed, pos);
   w.chop.value = b ? (tune().chop ?? 20) * 0.01 : 0.2;
@@ -1810,12 +1809,7 @@ function draw(dt, input) {
       (Math.sin(2.1 * s.x + 1.1 * s.z + s.t * 3.2) +
         0.56 * Math.sin(1.5 * s.z - 1.3 * s.x - s.t * 2.7));
   car.root.position.copy(pos);
-  car.root.rotation.set(
-    s.pitch,
-    display ? (b ? 0.35 * Math.sin(slot) : w.meeting ? 0.62 : 0.12) : s.yaw,
-    s.roll,
-    "YXZ",
-  );
+  car.root.rotation.set(s.pitch, s.yaw, s.roll, "YXZ");
   let lift = b
     ? 0.027 * (1 - Math.cos(s.roll) * Math.cos(s.pitch))
     : Math.max(
@@ -1842,31 +1836,6 @@ function draw(dt, input) {
           )
         : 0;
     wheel.rotation.x = s.spin - (w.spec.rwd && f < 0 ? s.extraSpin || 0 : 0);
-  }
-  if (display && !b) {
-    if (w.clearance == null) {
-      car.root.position.y = 0;
-      w.clearance = -new T.Box3().setFromObject(car.root, true).min.y + 0.002;
-    }
-    car.root.position.y = pos.y + w.clearance;
-    if (w.layout === 7 || w.relief) {
-      const dx = 0.2 * unit,
-        dz = 0.22 * unit;
-      car.root.rotation.set(
-        Math.atan(
-          (ground(w, pos.x, pos.z + dz, true) -
-            ground(w, pos.x, pos.z - dz, true)) /
-            (2 * dz),
-        ),
-        0.18,
-        Math.atan(
-          (ground(w, pos.x + dx, pos.z, true) -
-            ground(w, pos.x - dx, pos.z, true)) /
-            (2 * dx),
-        ),
-        "ZXY",
-      );
-    }
   }
   sun.position.copy(pos).add(new V(6, 9, 4));
   sun.target.position.copy(pos);
@@ -1973,24 +1942,6 @@ function draw(dt, input) {
     ).multiplyScalar(unit * (b ? 1.24 : 1) * Math.max(1, 1.64 / camera.aspect));
     if ((cfg.layout === 5 || cfg.layout === 6) && menu !== "Garage")
       offset.set(-1.16 * unit, 0.26 * unit, 0.28 * unit);
-    if (display && b) {
-      offset.z *= -1;
-      offset.multiplyScalar(1.16);
-    }
-    if (display && !b) {
-      offset
-        .set(-0.84, 0.31, 0.85)
-        .multiplyScalar(
-          Math.max(w.spec.wb * 2.9, unit * 0.87) *
-            Math.max(1, 1.6 / camera.aspect),
-        );
-      if (w.meeting)
-        offset
-          .set(-1.15, 0.42, 0.71)
-          .multiplyScalar(unit * Math.max(1, 1.65 / camera.aspect));
-      else offset.multiplyScalar(1.16);
-    }
-    if (menu === "Garage") offset.applyAxisAngle(new V(0, 1, 0), orbit);
     eye.add(offset);
     look.y += unit * (b ? 0.068 : 0.125);
     look.addScaledVector(new V(-offset.z, 0, offset.x), 0.17 * camera.aspect);
@@ -2151,18 +2102,6 @@ function draw(dt, input) {
         0.18 * unit,
     );
   }
-  if (display && menu === "Drive") {
-    aim.copy(pos);
-    aim.y += unit * (b ? 0.075 : 0.115);
-    camera.setViewOffset(
-      innerWidth,
-      innerHeight,
-      camera.aspect > 1.1 ? -innerWidth * 0.185 : 0,
-      innerHeight * 0.055,
-      innerWidth,
-      innerHeight,
-    );
-  } else if (camera.view?.enabled) camera.clearViewOffset();
   w.globe.position.copy(camera.position);
   camera.lookAt(aim);
   camera.fov =
@@ -2273,7 +2212,7 @@ function loop(now) {
     ) {
       cfg.layout = 11 - cfg.layout;
       save();
-      load();
+      updateSelection();
       restart();
     } else if (pressed(9)) {
       if (running) pause();
@@ -2403,7 +2342,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 onresize();
-load();
+updateSelection();
 connect(defaultDevice());
 show();
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) visit(0);

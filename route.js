@@ -104,7 +104,14 @@ function shortCourse(layout, coords) {
       ];
   }
 }
-export function courseData(boat, layout, extent, indoor, track = 0) {
+export function courseData(
+  boat,
+  layout,
+  extent,
+  indoor,
+  track = 0,
+  summaryOnly = false,
+) {
   const site = sites[layout];
   let coords = site
     ? site.path
@@ -231,6 +238,7 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     N = layout === 4 ? 12 : 24;
     width = layout === 4 ? 1.55 : 1.75;
   }
+  if (summaryOnly) return { count: N, river, basin, meeting };
   function at(t) {
     let p = curve.getPointAt(t),
       d = curve.getTangentAt(t);

@@ -3,7 +3,7 @@ import { shore } from "./terrain";
 import { land, materials, channel, pools, islands } from "./river";
 import { ground } from "./terrain";
 import { instructor, pointOut, clearGuidePosition } from "./instructor";
-import { tables, meetingViews } from "./meeting";
+import { drawWalk, tables, meetingViews } from "./meeting";
 import { models, selectModel, setupModel, picker } from "./catalog";
 import { help } from "./guide";
 import { splitBoards } from "./markers";
@@ -306,7 +306,7 @@ const save = () => {
           : ["#ff5117", "#b5e522", "#d7a45e", "#00bcea"][cfg.kind],
     }),
   bestKey = () =>
-    "pb5-" +
+    (campus() && !cfg.boat ? "pb6-" : "pb5-") +
     variant() +
     "-" +
     cfg.layout +
@@ -1572,8 +1572,8 @@ function hudUpdate() {
   c.translate(240, 160);
   if (w.site || w.basin) {
     let [a, b, z1, z2] =
-      w.meeting && s.x > -31 && s.x < -5 && s.z > -2 && s.z < 16
-        ? [-31, -5, -2, 16]
+      w.meeting && s.x > -34 && s.x < -5 && s.z > -13 && s.z < 16
+        ? [-34, -4, -13, 16]
         : w.basin?.bounds || w.site.bounds;
     scale = Math.min(437 / (b - a), 289 / (z2 - z1));
     c.translate((-scale * (a + b)) / 2, (-scale * (z1 + z2)) / 2);
@@ -1623,7 +1623,7 @@ function hudUpdate() {
       c.fillRect(-70, -51, 57, 100);
       c.fillRect(2, -24, 18, 48);
       c.fillStyle = "#aa9374";
-      c.fillRect(-70, 0.7, 90, 2.6);
+
       c.fillRect(-2, -24, 4, 48);
       c.fillStyle = "#97553c";
       for (let k of [-35, 35]) c.fillRect(0, k - 10, 20, 20);
@@ -1658,21 +1658,14 @@ function hudUpdate() {
     c.fillRect(x - a, z - b, 2 * a, 2 * b);
   }
   if (campus()) {
-    c.beginPath();
-    c.moveTo(-13, 2);
-    c.lineTo(-23, 2);
-    c.arc(-23, 7.2, 5.2, -Math.PI / 2, Math.PI / 2, true);
-    c.lineTo(-13, 12.4);
-    c.lineWidth = 3.3;
-    c.strokeStyle = "#cdb793";
-    c.stroke();
+    drawWalk(c);
     c.fillStyle = "#272f34";
     for (let [x, z] of tables) c.fillRect(x - 0.94, z - 0.72, 1.88, 1.44);
     c.fillStyle = "#d24a40";
-    c.fillRect(-13.1, -1, 0.18, 11.4);
+    c.fillRect(-13.1, -12, 0.18, 22.4);
     c.fillRect(-13.1, 12, 0.18, 4);
     c.fillStyle = "#ffda9a";
-    c.fillRect(-13.18, 1.76, 0.84, 1.48);
+    c.fillRect(-13.18, -9.14, 0.84, 1.48);
     c.fillRect(-19, 4.49, 1.3, 1);
   }
   c.beginPath();
@@ -1759,7 +1752,7 @@ function draw(dt, input) {
     const pt = w.gates[0].p;
     pos.set(pt.x, ground(w, pt.x, pt.z, true), pt.z);
     if (w.indoor) pos.set(-9, 0, 4);
-    if (w.meeting) pos.set(-19, 0, 2);
+    if (w.meeting) pos.set(-19, 0, -8.4);
   }
   if (display && b) {
     // Open water, well clear of the free-drive launch ramps.

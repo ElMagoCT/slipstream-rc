@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { courseData } from "./route";
 import { sites, siteObjects, resolveContact } from "./sites";
 import { setupModel, selectModel } from "./catalog";
-import { addProps, tables } from "./meeting";
+import { addProps, tables, walkDistance } from "./meeting";
 import { reset, step, recover } from "./sim";
 import { ground } from "./terrain";
 import { planingSpeed } from "./waters";
@@ -23,6 +23,21 @@ function campus(id) {
   return w;
 }
 const w = campus("car0");
+for (let x = -32; x < -13; x += 0.25)
+  for (let d = 0; d < 12; d += 0.25)
+    assert.equal(walkDistance(x, 2 - d), walkDistance(x, 2 + d));
+assert.ok(
+  walkDistance(-30, 2) < 0 &&
+    walkDistance(-26, 2) < 0 &&
+    walkDistance(-22, 2) > 0,
+);
+for (const side of [-1, 1]) {
+  assert.ok(walkDistance(-26, 2 + side * 6) < 0);
+  assert.ok(walkDistance(-18, 2 + side * 10.4) < 0);
+}
+for (const [x, z] of tables)
+  for (const dx of [-0.69, 0.69])
+    for (const dz of [-0.54, 0.54]) assert.ok(walkDistance(x + dx, z + dz) < 0);
 for (const [x, z] of tables) {
   for (let i = -0.9; i <= 0.9; i += 0.05)
     assert.ok(!resolveContact({ x: x + i, z, height: 0 }, w, x, z));

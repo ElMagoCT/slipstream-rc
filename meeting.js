@@ -31,15 +31,43 @@ export const meetingPath = [
   [-15.1, 2.03],
 ];
 export const meetingViews = [
-  ["Club loop", [-17, 16, 14], [-16.6, 0, 6.8]],
+  ["Club loop", [-19, 20, 14], [-16.6, 0, 6.8]],
   ["Tree turn", [-26, 1.3, 8.75], [-21.9, 0, 6.6]],
-  ["Orange slalom", [-16.1, 1.35, 12.85], [-18.5, 0, 5.8]],
+  ["Picnic bend", [-16.1, 1.35, 12.85], [-18.5, 0, 5.8]],
   ["Curb jump", [-9.95, 0.55, 4.18], [-13.6, 0, 2.48]],
 ];
+// Two paved arms around the lawn, with a tangent approach from the west.
+export const tables = [
+  [-20.8, 0.34],
+  [-25.35, 1.53],
+  [-26.65, 11.7],
+  [-21.7, 13.55],
+  [-17, 13.65],
+];
+export function walkDistance(x, z) {
+  const ring = Math.hypot(Math.min(x + 23, 0), z - 7.2);
+  return Math.min(Math.abs(z - 2) - 1.24, Math.abs(ring - 5.2) - 1.65);
+}
 export function addProps(objects) {
+  for (const [x, z] of tables) {
+    for (const dx of [-0.69, 0.69])
+      for (const dz of [-0.54, 0.54])
+        objects.push({ x: x + dx, z: z + dz, r: 0.047, top: 0.76 });
+    for (const dz of [-0.6, 0.6])
+      objects.push({
+        x,
+        z: z + dz,
+        a: 0.94,
+        b: 0.14,
+        bottom: 0.418,
+        top: 0.47,
+      });
+    objects.push({ x, z, a: 0.94, b: 0.35, bottom: 0.74, top: 0.813 });
+  }
   objects.push(
+    { x: -22.5, z: 6, r: 0.34 },
     { x: -18.35, z: 4.99, a: 0.62, b: 0.46 },
-    { x: -24.1, z: 1.02, a: 0.72, b: 0.67 },
+
     { x: -14.42, z: 9.45, r: 0.28 },
     { x: -14.41, z: 8.82, a: 0.36, b: 0.29 },
   );
@@ -51,13 +79,13 @@ const smooth = (v) => {
 };
 export function baseHeight(x, z, h) {
   const mix = smooth(
-    Math.min((x + 30) / 4, (-x - 4) / 2, (z + 4) / 3, (18 - z) / 3),
+    Math.min((x + 34) / 3, (-x - 4) / 2, (z + 4) / 3, (18 - z) / 3),
   );
   const drop =
     smooth((x + 13.05) / 0.25) *
     0.119 *
     smooth((Math.abs(z - 11.22) - 0.62) / 0.36);
-  const turf = smooth((-x - 13) / 2) * smooth((Math.abs(z - 2) - 1.14) / 1.7);
+  const turf = smooth((-x - 13) / 2) * smooth(walkDistance(x, z) / 0.55);
   return (
     h * (1 - mix) +
     mix *
@@ -82,8 +110,8 @@ export function ridingHeight(x, z, h) {
   return y;
 }
 export function meetingSurface(x, z, kind) {
-  if (z > -0.5 && z < 16 && x > -27 && x < -6)
-    return x > -13 ? 2 : Math.abs(z - 2) < 1.22 ? 1 : 0;
+  if (z > -1 && z < 16 && x > -32 && x < -6)
+    return x > -13 ? 2 : walkDistance(x, z) < 0 ? 1 : 0;
   return kind;
 }
 export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
@@ -109,13 +137,18 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
     );
     rim.rotation.x = Math.PI / 2;
   }
-  for (const [i, a] of gates.entries())
-    for (const d of [-1, 1]) {
-      const x = a.p.x + d * a.r.x * width,
-        z = a.p.z + d * a.r.z * width;
-      if (Math.abs(x + 13) < 0.81 && z < 5) continue;
-      cone(x, z, i >= 8 && i <= 17 ? orange : green);
-    }
+  for (const [x, z] of [
+    [-23, 1.32],
+    [-24.85, 3.1],
+    [-20.02, 4.17],
+  ])
+    cone(x, z, green);
+  for (const [x, z] of [
+    [-17.6, 4.3],
+    [-16.2, 6.8],
+    [-14, 11.87],
+  ])
+    cone(x, z, orange);
   function foam(color, pts) {
     const path = new T.CatmullRomCurve3(
       pts.map(([x, z]) => new T.Vector3(x, y(x, z) + 0.048, z)),
@@ -154,27 +187,49 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
   box(0x9e8e78, hx, 0.01, hz, 1.35, 0.27, 1);
   box(0xd3c6a9, hx, 0.46, hz, 1.19, 0.71, 0.85);
   box(0xe2dcca, hx, 0.84, hz, 1.29, 0.085, 0.95);
-  for (const [x, z] of [[-24.1, 1.02]]) {
+  for (const [x, z] of tables) {
     for (let j = -4; j <= 4; j++)
-      box(steel, x, 0.78, z + j * 0.077, 1.53, 0.055, 0.069);
+      box(steel, x, 0.78, z + j * 0.077, 1.88, 0.055, 0.069);
     for (let d of [-1, 1]) {
-      box(steel, x, 0.445, z + d * 0.58, 1.55, 0.048, 0.26);
+      box(steel, x, 0.445, z + d * 0.58, 1.88, 0.048, 0.26);
       for (let k of [-1, 1]) {
         line(
           steel,
-          [x + k * 0.55, 0.75, z + d * 0.21],
-          [x + k * 0.55, 0.035, z + d * 0.49],
+          [x + k * 0.69, 0.75, z + d * 0.36],
+          [x + k * 0.69, 0.035, z + d * 0.54],
           0.031,
         );
         line(
           steel,
-          [x + k * 0.55, 0.035, z + d * 0.49],
-          [x + k * 0.55, 0.42, z + d * 0.62],
+          [x + k * 0.69, 0.035, z + d * 0.54],
+          [x + k * 0.69, 0.42, z + d * 0.62],
           0.026,
         );
       }
     }
   }
+  // Pit tables, toolboxes, soda cups and curbside practice gates.
+  for (const [i, [x, z]] of tables.entries()) {
+    box(i % 2 ? 0x244e65 : 0xa12b34, x - 0.43, 0.9, z, 0.48, 0.18, 0.31);
+    box(steel, x - 0.43, 1, z, 0.5, 0.04, 0.33);
+    cyl(0xeee8cb, x + 0.46, 0.872, z + 0.09, 0.046, 0.032, 0.13);
+    box(steel, x + 0.13, 0.823, z - 0.11, 0.22, 0.045, 0.1);
+    for (const d of [-1, 1])
+      line(
+        steel,
+        [x + d * 0.69, 0.74, z - 0.38],
+        [x + d * 0.69, 0.74, z + 0.38],
+        0.034,
+      );
+  }
+  for (let i = 0; i <= 12; i++) {
+    let a = -Math.PI / 2 + (i * Math.PI) / 12;
+    let X = -23 - 5.2 * Math.cos(a),
+      Z = 7.2 + 5.2 * Math.sin(a);
+    box(0xa89b86, X, 0.002, Z, 3.15, 0.005, 0.012).rotation.y = a;
+  }
+  for (let j = 0; j < 6; j++)
+    box(0xa89b86, -13.58 - j * 1.65, 0.002, 12.4, 0.012, 0.005, 3.15);
   cyl(0xada590, -14.42, 0.02, 9.45, 0.29, 0.31, 0.36);
   cyl(steel, -14.42, 2.43, 9.45, 0.07, 0.089, 4.55);
   box(steel, -14.42, 4.7, 9.45, 0.6, 0.16, 0.29);
@@ -214,7 +269,7 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
     ).rotation.z = -0.183;
   }
   // Expansion seams and scattered leaves around the turn.
-  for (let i = 0; i < 9; i++)
+  for (let i = 0; i < 6; i++)
     box(0x968a76, -13.58 - i * 1.65, 0.003, 2, 0.011, 0.006, 2.34);
   for (let i = 0; i < 380; i++) {
     const x = -25.8 + rand() * 12.4,

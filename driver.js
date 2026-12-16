@@ -255,6 +255,7 @@ export function makeDriver(scene) {
   return { root, pose };
 }
 function surface(w, x, z, timed) {
+  if (w.basin) return ground({ ...w, boat: false }, x, z, timed);
   return w.river
     ? Math.max(0, land(x, z, w.river(x, z)))
     : w.boat
@@ -264,7 +265,10 @@ function surface(w, x, z, timed) {
 export function positionDriver(w, s, timed, near = false) {
   let feet = new V();
   let home = w.gates[0].p;
-  if (w.boat && w.river) {
+  if (w.boat && w.basin) {
+    let [x, z] = w.basin.stand;
+    feet.set(x, surface(w, x, z, timed), z);
+  } else if (w.boat && w.river) {
     const z = w.layout === 10 ? 38 : 16.9;
     feet.set(0, land(0, z, w.river(0, z)), z);
   } else if (w.boat) feet.set(home.x, 0.22, home.z + 4.1);
@@ -311,14 +315,23 @@ export function positionDriver(w, s, timed, near = false) {
 function allowed(w, p, s) {
   let m = w.extent || 1;
   if (w.river && w.river(p.x, p.z) < 0.03) return false;
-  if (w.boat && !w.river)
+  if (w.basin && w.basin.bank(p.x, p.z) < 0.25) return false;
+  if (
+    w.layout < 4 &&
+    !w.boat &&
+    p.x > 69 * m &&
+    shore(p.x / m - 160, p.z / m, w.layout) < 0.2
+  )
+    return false;
+  if (w.boat && !w.river && !w.basin)
     return (
       Math.abs(p.x - w.gates[0].p.x) < 4.65 &&
       Math.abs(p.z - w.gates[0].p.z - 4.1) < 0.91
     );
   let [x0, x1, z0, z1] =
+    w.basin?.bounds ||
     w.site?.bounds ||
-    (w.indoor ? [-12, 12, -6.8, 6.8] : [-71 * m, 71 * m, -69 * m, 69 * m]);
+    (w.indoor ? [-12, 12, -6.8, 6.8] : [-71 * m, 249 * m, -69 * m, 69 * m]);
   return (
     p.x > x0 + 0.4 &&
     p.x < x1 - 0.4 &&

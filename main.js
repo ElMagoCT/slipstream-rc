@@ -1,7 +1,9 @@
+import { basinFor, wetDistance, planingSpeed } from "./waters";
+import { shore } from "./terrain";
 import { land, materials, channel, pools, islands } from "./river";
 import { ground } from "./terrain";
 import { instructor, pointOut, clearGuidePosition } from "./instructor";
-import { meetingViews } from "./meeting";
+import { tables, meetingViews } from "./meeting";
 import { models, selectModel, setupModel, picker } from "./catalog";
 import { help } from "./guide";
 import { splitBoards } from "./markers";
@@ -36,7 +38,8 @@ let stock = () => ({
 });
 let cfg = {
   boat: 0,
-  layout: 0,
+  layout: 5,
+  line: true,
   real: [false, false, false],
   immediate: false,
   fixedStand: false,
@@ -83,12 +86,23 @@ const meetingLink =
 const shortcut = meetingLink
   ? "brophy"
   : new URLSearchParams(location.search).get("course");
-if (meetingLink) cfg.trackPicks["5-0"] = 4;
+if (shortcut === "brophy") cfg.trackPicks["5-0"] = 4;
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) {
   cfg.layout = 5 + ["brophy", "chapel", "ridge", "garage"].indexOf(shortcut);
   cfg.kind = cfg.boat = cfg.timed = 0;
   cfg.selected = "car0";
   delete cfg.landMap;
+}
+if (shortcut === "campus-river") {
+  cfg.layout = 5;
+  cfg.selected = "boat7";
+  cfg.timed = 0;
+}
+if (shortcut === "skip") {
+  cfg.layout = 5;
+  cfg.selected = "car1";
+  cfg.timed = 0;
+  (cfg.batteries ??= {}).car1 = 3;
 }
 if (shortcut === "willow" || shortcut === "keys") {
   cfg.layout = shortcut === "keys" ? 10 : 9;
@@ -113,6 +127,52 @@ const carPreset = () => !!selected.car,
         ? boatInfo().id
         : [cfg.kind, cfg.size, cfg.pack].join("-"),
   profile = () => setupModel(cfg, selected);
+const venues = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10];
+function adjacent(d) {
+  return venues[
+    (venues.indexOf(campus() ? 5 : cfg.layout) + d + venues.length) %
+      venues.length
+  ];
+}
+function mapName(i) {
+  return i === 5 ? "Brophy Campus" : names[i];
+}
+function card(d) {
+  const i = adjacent(d);
+  return (
+    '<button class="mapCard" id="' +
+    (d < 0 ? "prevMap" : "nextMap") +
+    '" style="background-image:url(venue' +
+    i +
+    '.webp)" aria-label="' +
+    (d < 0 ? "Previous" : "Next") +
+    " map " +
+    mapName(i) +
+    '"><b>' +
+    (d < 0 ? "‹" : "›") +
+    "</b><span>" +
+    mapName(i) +
+    "</span></button>"
+  );
+}
+function animateScene(d) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  renderer.domElement.animate(
+    [
+      { opacity: 0.32, transform: "translateX(" + d * 5 + "%) scale(1.11)" },
+      { opacity: 1, transform: "none" },
+    ],
+    { duration: 410, easing: "ease-out" },
+  );
+}
+function moveMap(d) {
+  const i = adjacent(d);
+  cfg.layout = i;
+  save();
+  load();
+  show();
+  animateScene(d);
+}
 function choose(id, cell) {
   selected = selectModel(cfg, id, cell);
   save();
@@ -124,6 +184,7 @@ function cycle(delta) {
     models[(models.indexOf(selected) + delta + models.length) % models.length]
       .id,
   );
+  animateScene(delta);
 }
 let lesson = null,
   pointers = null,
@@ -169,19 +230,25 @@ function nextGuide() {
   else openGuide(guidePage + 1);
 }
 const trackId = () => cfg.layout + "-" + Number(!!cfg.boat);
-const trackPick = () => cfg.trackPicks[trackId()] || 0;
+const trackPick = () =>
+  cfg.trackPicks[trackId()] ?? (cfg.layout === 5 && !cfg.boat ? 4 : 0);
+const basinBoat = () => cfg.boat && basinFor(cfg.layout);
+const courseNames = () =>
+  basinBoat() ? [basinBoat().name, "Reverse", "Sprint"] : tracks(cfg.layout);
 const campus = () => cfg.layout === 5 || cfg.layout === 6;
 const routes = () =>
-  campus()
-    ? [
-        ...tracks(5).map((n) => "Lawn · " + n),
-        ...tracks(6).map((n) => "Chapel · " + n),
-      ]
-    : tracks(cfg.layout);
+  basinBoat()
+    ? courseNames()
+    : campus()
+      ? [
+          ...tracks(5).map((n) => "Lawn · " + n),
+          ...tracks(6).map((n) => "Chapel · " + n),
+        ]
+      : tracks(cfg.layout);
 const routeIndex = () =>
   trackPick() + (cfg.layout === 6 ? tracks(5).length : 0);
 function changeTrack(i) {
-  if (campus()) {
+  if (campus() && !cfg.boat) {
     cfg.layout = i >= tracks(5).length ? 6 : 5;
     if (cfg.layout === 6) i -= tracks(5).length;
   }
@@ -311,6 +378,35 @@ function rival() {
       : pace[cfg.boat * 2 + cfg.layout];
 }
 function load() {
+  if (
+    w &&
+    menu === "Drive" &&
+    !running &&
+    !active &&
+    w.layout !== cfg.layout &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    const canvas = renderer.domElement;
+    const fade = document.createElement("canvas");
+    fade.width = canvas.width;
+    fade.height = canvas.height;
+    renderer.render(w.scene, camera);
+    fade.getContext("2d").drawImage(canvas, 0, 0);
+    fade.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
+    canvas.after(fade);
+    const dir = adjacent(-1) === w.layout ? -1 : 1;
+    requestAnimationFrame(() => {
+      const anim = fade.animate(
+        [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: "translateX(" + dir * 6 + "%)" },
+        ],
+        { duration: 440, easing: "ease-out" },
+      );
+      anim.onfinish = () => fade.remove();
+    });
+  }
   w?.dispose();
   w = build(cfg.boat, cfg.layout, tune().color, profile(), trackPick());
   if (w.meeting && selected.id === "car0" && tune().color === "#ff4731")
@@ -332,11 +428,18 @@ function restart(go = true) {
     stand.set(...w.site.stand);
     stand.y += elevation(cfg.layout, stand.x, stand.z);
   }
+  if (w.basin && w.boat) stand.set(w.basin.stand[0], 2.3, w.basin.stand[1]);
   if (!w.river && !w.site && !w.indoor && !cfg.timed && cfg.kind === 2) {
     s.x = -22 * w.extent;
     s.z = 0;
     s.yaw = -Math.PI / 2;
     stand.set(-17 * w.extent, 1.8, 4);
+  }
+  if (shortcut === "skip" && cfg.layout === 5 && !cfg.boat && !cfg.timed) {
+    s.x = -28;
+    s.z = 2;
+    s.yaw = Math.PI / 2;
+    s.height = s.support = ground(w, s.x, s.z, false);
   }
   operator = positionDriver(w, s, cfg.timed);
   placeStand(w, operator);
@@ -392,7 +495,7 @@ function play() {
   keys.clear();
   last = performance.now();
   $("course").textContent =
-    course() + (trackPick() ? " · " + tracks(cfg.layout)[trackPick()] : "");
+    course() + (trackPick() ? " · " + courseNames()[trackPick()] : "");
   // Refresh the stand distance before the first frame of the new course.
   hudUpdate();
 }
@@ -463,7 +566,7 @@ function visit(index) {
     tag(
       course() +
         " · " +
-        tracks(cfg.layout)[trackPick()] +
+        courseNames()[trackPick()] +
         "　 /　 " +
         (tour + 1) +
         " of " +
@@ -563,11 +666,19 @@ function show(page = "Drive") {
       "S</em></h1>" +
       picker(selected, profile(), xbox()) +
       (b ? assist() : "") +
-      '</div><label class="venue"><small>Map</small><select id="venue" aria-label="Course">' +
+      '</div><div id="mapRail">' +
+      card(-1) +
+      '<label class="mapCard current" style="background-image:url(venue' +
+      adjacent(0) +
+      '.webp)"><small>MAP　' +
+      (venues.indexOf(adjacent(0)) + 1) +
+      " / 10</small><span>" +
+      mapName(adjacent(0)) +
+      '　⌄</span><select id="venue" aria-label="Course">' +
       names
         .slice()
         .map((n, i) =>
-          i === 6 || (b && i >= 4 && i < 9)
+          i === 6
             ? ""
             : '<option value="' +
               i +
@@ -595,7 +706,9 @@ function show(page = "Drive") {
               "</option>",
         )
         .join("") +
-      '</select></label><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
+      "</select></label>" +
+      card(1) +
+      '</div><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
       routes()
         .map(
           (name, i) =>
@@ -665,7 +778,7 @@ function show(page = "Drive") {
     if (page === "Radio") panel = "<h2>Radio setup</h2><div id=radio></div>";
     if (page === "Settings")
       panel =
-        '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Fixed zoom in driver views<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
+        '<h2>Settings</h2><label>Car reverse<select id="esc"><option value="0">Brake, release, press again</option><option value="1">Immediate reverse</option></select></label><label>Suggested driving line<input type="checkbox" id="guideLine"></label><label>Fixed zoom in driver views<input type="checkbox" id="fixed"></label><p>Default camera</p>' +
         options("cam", cams) +
         (xbox()
           ? "<p>RT accelerates. LT brakes. Release LT and press again to reverse. Hold RB and move the right stick to walk. View returns to the stand. D-pad up and down zooms.</p>"
@@ -732,11 +845,13 @@ function show(page = "Drive") {
               (rival() === best ? "Personal ghost" : "Pace　 " + fmt(rival().t))
             : "")
         : b
-          ? w.layout === 10
-            ? "Lagoon　 /　 Island channels"
-            : w.river
-              ? "Three ponds　 /　 River channel"
-              : "Launch ramps　 /　 Open lake"
+          ? w.basin
+            ? w.basin.name + "　 /　 " + w.gates.length + " gates"
+            : w.layout === 10
+              ? "Lagoon　 /　 Island channels"
+              : w.river
+                ? "Three ponds　 /　 River channel"
+                : "Launch ramps　 /　 Open lake"
           : w.river
             ? "Bank trails　 /　 Mixed surfaces"
             : w.site
@@ -752,7 +867,7 @@ function show(page = "Drive") {
     "</span><span>" +
     (home
       ? current()?.mapping === "standard"
-        ? "RT / LT　Drive　 •　 ← →　Track　 •　 Menu　Start"
+        ? "RT / LT　Drive　 •　 ↑ ↓ Map　← → Track　 •　 Menu　Start"
         : current()
           ? "Radio connected　 •　 Check channels in Radio"
           : "WASD　Drive　 •　 Shift + WASD　Walk　 •　 C　View"
@@ -768,6 +883,8 @@ function show(page = "Drive") {
     alternate = !alternate;
     show("Help");
   });
+  set("prevMap", () => moveMap(-1));
+  set("nextMap", () => moveMap(1));
   set("prevVehicle", () => cycle(-1));
   set("nextVehicle", () => cycle(1));
   if ($("vehicle")) $("vehicle").onchange = (e) => choose(e.target.value);
@@ -803,7 +920,9 @@ function show(page = "Drive") {
   if ($("track")) $("track").onchange = (e) => changeTrack(+e.target.value);
   if ($("venue"))
     $("venue").onchange = (e) => {
+      const d = +e.target.value > cfg.layout ? 1 : -1;
       cfg.layout = +e.target.value;
+      animateScene(d);
       save();
       load();
       show();
@@ -815,6 +934,11 @@ function show(page = "Drive") {
       s.gear = "N";
       s.pull = false;
       s.reverseWindow = 0;
+      save();
+    };
+    $("guideLine").checked = cfg.line;
+    $("guideLine").onchange = (e) => {
+      cfg.line = e.target.checked;
       save();
     };
     $("fixed").checked = cfg.fixedStand;
@@ -837,7 +961,7 @@ function show(page = "Drive") {
         save();
         if (["kind", "size", "pack", "layout", "timed"].includes(k)) {
           cfg.boat = +(cfg.kind === 3);
-          if (cfg.boat && cfg.layout >= 4 && cfg.layout < 9) cfg.layout = 0;
+
           if (k === "kind" && cfg.kind === 2) cfg.timed = 0;
           save();
           if (k === "pack" || k === "size" || k === "timed") {
@@ -913,6 +1037,7 @@ let carrying = null;
 function canGrab() {
   return (
     !s.air &&
+    !s.sunk &&
     Math.hypot(s.v, s.side) < 0.55 &&
     Math.hypot(
       s.x - operator.feet.x,
@@ -940,8 +1065,9 @@ function grab() {
     keys.clear();
   } else {
     if (
-      w.river &&
-      (w.boat ? w.river(s.x, s.z) > -0.2 : w.river(s.x, s.z) < 0.15)
+      w.boat
+        ? wetDistance(w, s.x, s.z, shore) > -0.2
+        : wetDistance(w, s.x, s.z, shore) < 0.15
     ) {
       toast(
         w.boat
@@ -950,7 +1076,12 @@ function grab() {
       );
       return;
     }
-    if (!w.river && w.boat && Math.abs(s.z - w.gates[0].p.z - 4.1) < 1.2) {
+    if (
+      !w.river &&
+      !w.basin &&
+      w.boat &&
+      Math.abs(s.z - w.gates[0].p.z - 4.1) < 1.2
+    ) {
       toast("Move to the edge of the dock");
       return;
     }
@@ -1045,6 +1176,22 @@ onkeydown = (e) => {
     document.activeElement === document.body
   )
     restart();
+  if (
+    !running &&
+    menu === "Drive" &&
+    tour < 0 &&
+    !e.repeat &&
+    document.activeElement.tagName !== "SELECT"
+  ) {
+    if (["ArrowUp", "ArrowDown"].includes(e.code)) {
+      e.preventDefault();
+      moveMap(e.code === "ArrowDown" ? 1 : -1);
+    }
+    if (["ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+      cycle(e.code === "ArrowRight" ? 1 : -1);
+    }
+  }
   if (!running && menu !== "Radio") return;
   if (!audio && running) sound();
   keys.add(e.code);
@@ -1105,6 +1252,7 @@ onkeydown = (e) => {
     if (e.code === "Digit0") zoom(0);
     if (
       e.code === "KeyG" &&
+      !cfg.boat &&
       !cfg.timed &&
       (cfg.layout === 5 || cfg.layout === 6)
     ) {
@@ -1283,7 +1431,7 @@ function hudUpdate() {
       : "Brake　 •　 Release and press again to reverse";
   if (!cfg.boat && !feedback && s.slip > 0.28 && s.low)
     feedback = "Wheelspin　 •　 Ease off the throttle";
-  if (w.site) {
+  if (w.site && !w.boat) {
     let grade = Math.round(Math.tan(s.grade) * 100);
     $("progress").innerHTML =
       "<small>" +
@@ -1326,6 +1474,22 @@ function hudUpdate() {
       : padMode
         ? "RS　Pick up"
         : "E　Pick up";
+  if (w.basin && w.boat)
+    $("progress").textContent =
+      w.basin.name + "  •  Gate " + s.next + "/" + w.gates.length;
+  if (shortcut === "skip" && !s.started && !w.boat)
+    feedback =
+      "Water skip  •  " +
+      (padMode ? "Hold RT" : "Hold W") +
+      " straight  •  " +
+      Math.ceil(3.6 * planingSpeed(w.spec, tune().ballast)) +
+      " km/h entry";
+  if (s.skimming) feedback = "Skimming  •  " + s.skimMeters.toFixed(1) + " m";
+  if (s.sunk)
+    feedback =
+      "Lost lift  •  " +
+      (padMode ? "B" : "F") +
+      (cfg.timed ? " restart" : " recover on land");
   if (feedback) {
     $("hint").hidden = false;
     $("hint").textContent = feedback;
@@ -1406,11 +1570,11 @@ function hudUpdate() {
     143 / (Math.abs(s.z) + 1),
   );
   c.translate(240, 160);
-  if (w.site) {
+  if (w.site || w.basin) {
     let [a, b, z1, z2] =
-      w.meeting && s.x > -27 && s.x < -6 && s.z > -1 && s.z < 14
-        ? [-27, -6, -1, 14]
-        : w.site.bounds;
+      w.meeting && s.x > -31 && s.x < -5 && s.z > -2 && s.z < 16
+        ? [-31, -5, -2, 16]
+        : w.basin?.bounds || w.site.bounds;
     scale = Math.min(437 / (b - a), 289 / (z2 - z1));
     c.translate((-scale * (a + b)) / 2, (-scale * (z1 + z2)) / 2);
   }
@@ -1474,7 +1638,36 @@ function hudUpdate() {
       c.fillRect(-5, -23, 22, 46);
     }
   }
-  if (w.meeting) {
+  if (!w.boat && w.layout < 4) {
+    c.fillStyle = "#288ea9";
+    c.beginPath();
+    c.ellipse(
+      160 * w.extent,
+      0,
+      80 * w.extent,
+      73 * w.extent,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    c.fill();
+  }
+  if (w.basin) {
+    const { x, z, a, b } = w.basin;
+    c.fillStyle = "#288ea9";
+    c.fillRect(x - a, z - b, 2 * a, 2 * b);
+  }
+  if (campus()) {
+    c.beginPath();
+    c.moveTo(-13, 2);
+    c.lineTo(-23, 2);
+    c.arc(-23, 7.2, 5.2, -Math.PI / 2, Math.PI / 2, true);
+    c.lineTo(-13, 12.4);
+    c.lineWidth = 3.3;
+    c.strokeStyle = "#cdb793";
+    c.stroke();
+    c.fillStyle = "#272f34";
+    for (let [x, z] of tables) c.fillRect(x - 0.94, z - 0.72, 1.88, 1.44);
     c.fillStyle = "#d24a40";
     c.fillRect(-13.1, -1, 0.18, 11.4);
     c.fillRect(-13.1, 12, 0.18, 4);
@@ -1488,7 +1681,17 @@ function hudUpdate() {
   c.lineWidth = w.site ? w.width : w.indoor ? 0.42 : 2.7 * w.extent;
   c.strokeStyle = w.site ? "#ddd4bb" : "#667784";
   c.stroke();
+  if (cfg.line) {
+    c.save();
+    c.shadowBlur = 7;
+    c.shadowColor = "#00faf0";
+    c.lineWidth = 3 / scale;
+    c.strokeStyle = "#49fff1";
+    c.stroke();
+    c.restore();
+  }
   for (let a of w.gates) {
+    if (w.meeting && a !== g) continue;
     c.beginPath();
     c.arc(
       a.p.x,
@@ -1520,7 +1723,7 @@ let aim = new V(),
 function draw(dt, input) {
   const display = !running && tour < 0 && !active && !review;
   const slot = models.indexOf(selected);
-  if (display && !cfg.boat) {
+  if (display && !cfg.boat && menu !== "Drive") {
     w.preview(slot).render(
       renderer,
       camera.aspect,
@@ -1537,7 +1740,9 @@ function draw(dt, input) {
     spd = Math.abs(s.v),
     sn = Math.sin(s.yaw),
     cs = Math.cos(s.yaw);
-  if (b) (w.wake ??= createWake(scene))(s, tape, w.spec);
+  if (b || s.skimming || w.wake)
+    (w.wake ??= createWake(scene))(s, tape, w.spec);
+  w.guide.visible = !!(cfg.line && (running || tour >= 0) && !lesson);
   if (w.boards) w.boards.visible = !!cfg.timed || w.indoor;
   w.ramps.visible = !cfg.timed;
   w.decor.visible = !b || !!cfg.timed;
@@ -1550,12 +1755,24 @@ function draw(dt, input) {
     ),
     fw = new V(-sn, 0, -cs),
     right = new V(cs, 0, -sn);
+  if (display && !b) {
+    const pt = w.gates[0].p;
+    pos.set(pt.x, ground(w, pt.x, pt.z, true), pt.z);
+    if (w.indoor) pos.set(-9, 0, 4);
+    if (w.meeting) pos.set(-19, 0, 2);
+  }
   if (display && b) {
     // Open water, well clear of the free-drive launch ramps.
     pos.set(
-      w.river ? 0 : -5 + (slot % 6),
+      w.basin ? w.basin.x : w.river ? 0 : -5 + (slot % 6),
       unit * (0.008 + 0.002 * Math.sin(elapsed * 2)),
-      w.layout === 10 ? 20 : w.river ? 0 : 18 + (slot % 4),
+      w.basin
+        ? w.basin.z
+        : w.layout === 10
+          ? 20
+          : w.river
+            ? 0
+            : 18 + (slot % 4),
     );
   }
   time.value = b && running ? s.t : elapsed;
@@ -1569,7 +1786,7 @@ function draw(dt, input) {
   car.root.position.copy(pos);
   car.root.rotation.set(
     s.pitch,
-    display && b ? 0.35 * Math.sin(slot) : s.yaw,
+    display ? (b ? 0.35 * Math.sin(slot) : w.meeting ? 0.62 : 0.12) : s.yaw,
     s.roll,
     "YXZ",
   );
@@ -1600,12 +1817,37 @@ function draw(dt, input) {
         : 0;
     wheel.rotation.x = s.spin - (w.spec.rwd && f < 0 ? s.extraSpin || 0 : 0);
   }
+  if (display && !b) {
+    if (w.clearance == null) {
+      car.root.position.y = 0;
+      w.clearance = -new T.Box3().setFromObject(car.root, true).min.y + 0.002;
+    }
+    car.root.position.y = pos.y + w.clearance;
+    if (w.layout === 7 || w.relief) {
+      const dx = 0.2 * unit,
+        dz = 0.22 * unit;
+      car.root.rotation.set(
+        Math.atan(
+          (ground(w, pos.x, pos.z + dz, true) -
+            ground(w, pos.x, pos.z - dz, true)) /
+            (2 * dz),
+        ),
+        0.18,
+        Math.atan(
+          (ground(w, pos.x + dx, pos.z, true) -
+            ground(w, pos.x - dx, pos.z, true)) /
+            (2 * dx),
+        ),
+        "ZXY",
+      );
+    }
+  }
   sun.position.copy(pos).add(new V(6, 9, 4));
   sun.target.position.copy(pos);
   target.visible = !!(running && (cfg.timed || w.indoor || w.meeting));
   target.position.copy(w.gates[s.next % w.gates.length].p);
   target.position.y =
-    (w.indoor
+    (w.indoor && !b
       ? indoorFloor(target.position.x, target.position.z) + 0.45
       : (b
           ? 0
@@ -1702,7 +1944,23 @@ function draw(dt, input) {
     ).multiplyScalar(unit * (b ? 1.24 : 1) * Math.max(1, 1.64 / camera.aspect));
     if ((cfg.layout === 5 || cfg.layout === 6) && menu !== "Garage")
       offset.set(-1.16 * unit, 0.26 * unit, 0.28 * unit);
-    if (display && b) offset.z *= -1;
+    if (display && b) {
+      offset.z *= -1;
+      offset.multiplyScalar(1.16);
+    }
+    if (display && !b) {
+      offset
+        .set(-0.84, 0.31, 0.85)
+        .multiplyScalar(
+          Math.max(w.spec.wb * 2.9, unit * 0.87) *
+            Math.max(1, 1.6 / camera.aspect),
+        );
+      if (w.meeting)
+        offset
+          .set(-1.15, 0.42, 0.71)
+          .multiplyScalar(unit * Math.max(1, 1.65 / camera.aspect));
+      else offset.multiplyScalar(1.16);
+    }
     if (menu === "Garage") offset.applyAxisAngle(new V(0, 1, 0), orbit);
     eye.add(offset);
     look.y += unit * (b ? 0.068 : 0.125);
@@ -1802,7 +2060,7 @@ function draw(dt, input) {
   }
   camera.position.copy(eye);
   aim.copy(look);
-  if (running && w.site && (cfg.cam === 0 || cfg.cam === 3)) {
+  if (running && !b && w.site && (cfg.cam === 0 || cfg.cam === 3)) {
     // Keep the chase view clear of pillars and low overhead structures.
     if (
       (cfg.layout === 5 || cfg.layout === 6) &&
@@ -1813,6 +2071,14 @@ function draw(dt, input) {
       camera.position.y = Math.min(camera.position.y, 3.5);
     if (cfg.cam === 0)
       for (let o of w.objects) {
+        if (o.bottom && pos.y < o.bottom - 0.18) {
+          if (
+            Math.abs(pos.x - o.x) < o.a + 0.35 &&
+            Math.abs(pos.z - o.z) < o.b + 0.35
+          )
+            camera.position.y = Math.min(camera.position.y, o.bottom - 0.07);
+          continue;
+        }
         let x = camera.position.x - pos.x,
           z = camera.position.z - pos.z;
         let r = o.r || Math.min(o.a, o.b),
@@ -1848,6 +2114,18 @@ function draw(dt, input) {
         0.18 * unit,
     );
   }
+  if (display && menu === "Drive") {
+    aim.copy(pos);
+    aim.y += unit * (b ? 0.075 : 0.115);
+    camera.setViewOffset(
+      innerWidth,
+      innerHeight,
+      camera.aspect > 1.1 ? -innerWidth * 0.185 : 0,
+      innerHeight * 0.055,
+      innerWidth,
+      innerHeight,
+    );
+  } else if (camera.view?.enabled) camera.clearViewOffset();
   w.globe.position.copy(camera.position);
   camera.lookAt(aim);
   camera.fov =
@@ -1950,6 +2228,7 @@ function loop(now) {
     else if (
       running &&
       pressed(15) &&
+      !cfg.boat &&
       !cfg.timed &&
       [5, 6].includes(cfg.layout)
     ) {
@@ -1977,6 +2256,13 @@ function loop(now) {
       const n = routes().length;
       changeTrack((routeIndex() + (pressed(15) ? 1 : n - 1)) % n);
     }
+    if (
+      !running &&
+      tour < 0 &&
+      menu === "Drive" &&
+      (pressed(12) || pressed(13))
+    )
+      moveMap(pressed(13) ? 1 : -1);
     buttons = down;
   }
   if (running) {
@@ -2082,6 +2368,7 @@ load();
 connect(defaultDevice());
 show();
 if (["brophy", "chapel", "ridge", "garage"].includes(shortcut)) visit(0);
-else if (shortcut === "willow" || shortcut === "keys") restart();
+else if (["willow", "keys", "campus-river", "skip"].includes(shortcut))
+  restart();
 else if (!localStorage.getItem("inCarGuide")) beginDrive();
 requestAnimationFrame(loop);

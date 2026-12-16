@@ -81,8 +81,17 @@ export function ground(w, x, z, timed) {
 }
 function base(w, x, z, timed) {
   let m = w.extent || 1;
+  if (w.basin && w.basin.bank(x, z) <= 0) return 0.006;
+  if (w.basin && w.boat)
+    return Math.max(0.006, Math.min(0.6, w.basin.bank(x, z) * 0.27));
+  if (!w.boat && w.layout < 4 && x >= 72 * m)
+    return Math.max(
+      0,
+      Math.min(1.7 * m, shore(x / m - 160, z / m, w.layout) * 0.22 * m),
+    );
   if (w.river) return Math.max(0, land(x, z, w.river(x, z)));
-  if (w.meeting) return ridingHeight(x, z, elevation(5, x, z));
+  if (w.layout === 5 || w.layout === 6)
+    return ridingHeight(x, z, elevation(5, x, z));
   if (w.site) return elevation(w.layout, x, z);
   let h = w.indoor
     ? indoorFloor(x, z)

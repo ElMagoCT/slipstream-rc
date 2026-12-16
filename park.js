@@ -159,10 +159,12 @@ export function park(scene, boat, l, ramps, jumps, gravel, grass) {
     for (let side of [-1, 1])
       for (let i = -70; i <= 70; i += 5) {
         box(wood, i, 0.53, side * 69.5, 0.16, 1.12, 0.16);
-        box(wood, side * 71.5, 0.53, i, 0.16, 1.12, 0.16);
+        if (side < 0 || Math.abs(i) > 25)
+          box(wood, side * 71.5, 0.53, i, 0.16, 1.12, 0.16);
         for (let y of [0.28, 0.83]) {
           box(wood, i, y, side * 69.5, 5, 0.13, 0.1);
-          box(wood, side * 71.5, y, i, 0.1, 0.13, 5);
+          if (side < 0 || Math.abs(i) > 25)
+            box(wood, side * 71.5, y, i, 0.1, 0.13, 5);
         }
       }
   }

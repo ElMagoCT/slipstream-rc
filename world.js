@@ -1,3 +1,6 @@
+import { guidance } from "./guideline";
+import { waterDetails } from "./waters";
+import { shore as lakeBank } from "./terrain";
 import { makeCurbs, drawCurbs } from "./curbs";
 import { riverScene } from "./river";
 import { showroom } from "./showcase";
@@ -137,14 +140,18 @@ export function build(boat, layout, color, spec, track = 0) {
   });
   ghost.root.visible = false;
   const avatar = makeDriver(scene);
-  const { curve, road, gates, width, meeting, river } = courseData(
+  const { curve, road, gates, width, meeting, river, basin } = courseData(
     boat,
     layout,
     extent,
     indoor,
     track,
   );
-  const pier = boat && !river ? dock(scene, gates[0].p) : null;
+  const dry =
+    boat && basin
+      ? courseData(false, layout, extent, indoor, layout === 5 ? 4 : 0)
+      : null;
+  const pier = boat && !basin && !river ? dock(scene, gates[0].p) : null;
   let stones =
     river || boat || site
       ? null
@@ -170,7 +177,7 @@ export function build(boat, layout, color, spec, track = 0) {
     gold = new T.MeshBasicMaterial({ color: 0xffcc41 });
   let time = { value: 0 },
     chop = { value: 0.2 };
-  if (!indoor && !site) {
+  if (basin || (!indoor && !site)) {
     let water = {
       uniforms: {
         time,
@@ -201,7 +208,10 @@ export function build(boat, layout, color, spec, track = 0) {
  }`,
     };
     let surface = new Reflector(
-      new T.PlaneGeometry(184 * extent, 184 * extent),
+      new T.PlaneGeometry(
+        basin ? basin.a * 2 : 184 * extent,
+        basin ? basin.b * 2 : 184 * extent,
+      ),
       {
         shader: water,
         textureWidth: 1024,
@@ -217,6 +227,11 @@ export function build(boat, layout, color, spec, track = 0) {
       boat || river ? 0 : -0.12,
       0,
     );
+    surface.position.y = 0;
+    if (basin) {
+      surface.position.set(basin.x, 0.006, basin.z);
+      waterDetails(scene, basin, boat, gates);
+    }
     scene.add(surface);
   }
   let objects = [];
@@ -228,7 +243,7 @@ export function build(boat, layout, color, spec, track = 0) {
     objects = buildScenery(
       scene,
       layout,
-      { gates, road, width, meeting },
+      dry || { gates, road, width, meeting },
       gravel,
       grass,
     );
@@ -240,7 +255,14 @@ export function build(boat, layout, color, spec, track = 0) {
       sun.color.setHex(0xffdfae);
       scene.fog.density = 0.0045;
     }
-  } else if (indoor) hall(scene, road, gates, width, gravel);
+  } else if (indoor)
+    hall(
+      scene,
+      dry?.road || road,
+      dry?.gates || gates,
+      dry?.width || width,
+      gravel,
+    );
   else {
     let environment = new T.Group();
     scene.add(environment);
@@ -260,7 +282,13 @@ export function build(boat, layout, color, spec, track = 0) {
         scene,
       );
       ground.geometry.rotateX(-Math.PI / 2);
-      const grade = (x, z) => elevation(layout, x, z, extent);
+      const grade = (x, z) =>
+        x > 71 * extent
+          ? Math.min(
+              0,
+              lakeBank(x / extent - 160, z / extent, layout) * 0.22 * extent,
+            ) - 0.01
+          : elevation(layout, x, z, extent);
       const warp = (o) => {
         const p = o.geometry.attributes.position;
         for (let i = 0; i < p.count; i++)
@@ -446,11 +474,13 @@ export function build(boat, layout, color, spec, track = 0) {
     target,
     dust,
     river,
+    basin,
     meeting,
     preview,
     dispose,
   };
   world.curbs = makeCurbs(world);
   drawCurbs(world, scene);
+  world.guide = guidance(world, curve);
   return world;
 }

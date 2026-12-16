@@ -52,6 +52,15 @@ const { _electron } = require("playwright-core"),
     );
     let click = (id) =>
       p.evaluate((id) => document.getElementById(id).click(), id);
+    assert.equal(await p.inputValue("#venue"), "5");
+    assert.equal(await p.inputValue("#track"), "4");
+    await click("nextMap");
+    assert.equal(await p.inputValue("#venue"), "7");
+    await click("prevMap");
+    assert.equal(await p.inputValue("#venue"), "5");
+    await click("nextVehicle");
+    assert.equal(await p.inputValue("#vehicle"), "car1");
+    await click("prevVehicle");
     await p.selectOption("#venue", "5");
     assert.equal(await p.locator("#venue option[value='6']").count(), 0);
     await p.selectOption("#track", "4");

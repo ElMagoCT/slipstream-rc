@@ -13,7 +13,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     deck = layout === 8,
     campus = !hill && !deck;
   const y = (x, z) =>
-    course.meeting
+    campus
       ? baseHeight(x, z, elevation(layout, x, z))
       : elevation(layout, x, z);
   let obstacles = siteObjects(layout);
@@ -300,7 +300,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     p.setXYZ(i, x, h, z);
     uv.setXY(i, x / 3, z / 3);
     let kind = deck ? 2 : hill ? 3 : campusSurface(x, z);
-    if (course.meeting) kind = meetingSurface(x, z, kind);
+    if (campus) kind = meetingSurface(x, z, kind);
     let col = deck
       ? 0x9aa3ac
       : hill
@@ -392,9 +392,6 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     for (let x = -69; x <= -13; x += 14)
       for (let k of [-1, 1])
         box(0x887c71, x, 3.4, k * 91, 13.8, 8 + rand() * 4, 16);
-    for (let k of [-1, 1]) box(0xb9ae97, -78, 0.03, k * 7, 13, 0.04, 164);
-    for (let k = 0; k < 31; k++)
-      box(trim, -78, 0.064, k * 5 - 75, 0.12, 0.012, 2.45);
     // Mission arcade along the west face of the chapel garden.
     for (let d of [-1, 1]) {
       let x = 1.48 * d;
@@ -575,7 +572,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     panel("RC CLUB", -1.91, 4.56, 13.2, 3.58, 0.91, -pi / 2);
     for (let z of [-2, 6])
       for (let i = 0; i < 6; i++)
-        if (course.meeting && z === 6 && i === 5) tree(-22.5, 6, 7.9);
+        if (z === 6 && i === 5) tree(-22.5, 6, 7.9);
         else palm(-66 + i * 7.25, z, 10.6 + rand() * 4);
     for (let z of [-39, -26, -12, 14, 28, 40]) tree(-15, z, 9 + rand() * 4);
     for (let x of [-64, -57, -50, -43, -36, -29, -22])
@@ -591,7 +588,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     for (let i = 0; i < 16; i++)
       box(
         i % 2 ? 0xbfad97 : 0xad9b81,
-        -93,
+        -123,
         4 + rand() * 3,
         -90 + i * 12,
         19,
@@ -599,7 +596,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
         11,
       );
     for (let [x, z, a, b] of [
-      [-71.1, 8, 0.18, 124],
+      [-112, 9, 0.18, 124],
       [-24, 72, 95, 0.18],
       [-38, -53, 68, 0.18],
     ])
@@ -609,6 +606,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     for (let j = 0; j < 530; j++) {
       let x = rand() * 238 - 119,
         z = rand() * 210 - 105;
+      if (z > 80 && abs(x) < 76) continue;
       if (road.some((q) => (q.p.x - x) ** 2 + (q.p.z - z) ** 2 < 64)) continue;
       let h = y(x, z);
       if (j % 4 === 0) {
@@ -652,14 +650,15 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     scene.background = new T.Color(0x151f30);
     scene.fog = new T.FogExp2(0x1e324e, 0.017);
     for (let k of [-1, 1]) {
-      box(iron, 0, 2.35, k * 24, 82, 14, 0.3);
-      box(iron, k * 40, 3, 0, 0.3, 14, 48);
+      box(iron, -11, 2.35, k * 24, 104, 14, 0.3);
+      box(iron, k < 0 ? -63 : 40, 3, 0, 0.3, 14, 48);
       for (let i = -39; i <= 38; i += 2) {
         let H = y(i, 0);
         box(ochre, i, H + 0.65, k * 23.1, 2.03, 0.16, 0.16);
         if (abs(i) > 18) box(trim, i, H + 0.016, k * 20, 0.08, 0.015, 5.2);
       }
     }
+    for (let k = -18; k <= 18; k += 6) box(trim, -50, 5, k, 19, 0.09, 0.23);
     for (let i = -38; i < 40; i += 4)
       for (let z of [-16, -8, 0, 8, 16]) {
         let H = y(i, z) + 5.62;
@@ -758,10 +757,13 @@ export function buildScenery(scene, layout, course, gravel, grass) {
             }
         }
   }
+  if (campus) {
+    dressMeeting({ y, box, cyl, line, mesh, rand });
+    addProps(obstacles);
+  }
   if (course.meeting) {
-    dressMeeting({ y, box, cyl, line, mesh, gates, width, rand });
     batch(g);
-    return addProps(obstacles);
+    return obstacles;
   }
   // Gate markers and a chequered stripe. The racing line follows the grade.
   for (let [i, a] of gates.entries())

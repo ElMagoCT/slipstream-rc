@@ -95,22 +95,25 @@ export function hall(scene, road, gates, width, gravel) {
   }
   const floor = box(concrete, 0, -0.06, 0, 31, 0.12, 21);
   for (let k of [-1, 1]) {
-    box(wall, 0, 3, k * 10, 31, 6, 0.25);
-    box(wall, k * 15, 3, 0, 0.25, 6, 20);
+    box(wall, 8, 3, k * 10, 47, 6, 0.25);
+    box(wall, k > 0 ? 31 : -15, 3, 0, 0.25, 6, 20);
     box(orange, 0, 1.14, k * 9.85, 30, 0.22, 0.08);
-    box(orange, k * 14.85, 1.14, 0, 0.08, 0.22, 20);
+    box(orange, k > 0 ? 30.85 : -14.85, 1.14, 0, 0.08, 0.22, 20);
     box(steel, 0, 0.16, k * 7.1, 25, 0.32, 0.16);
-    box(steel, k * 12.5, 0.16, 0, 0.16, 0.32, 14.2);
+    if (k < 0) box(steel, k * 12.5, 0.16, 0, 0.16, 0.32, 14.2);
     for (let i = -14; i <= 14; i += 2) {
       box(steel, i, 3, k * 9.8, 0.15, 6, 0.18);
       box(lit, i + 1, 3.87, k * 9.84, 1.7, 1.45, 0.08);
     }
-    for (let i = -9; i <= 9; i += 2) box(steel, k * 14.78, 3, i, 0.14, 6, 0.14);
+    for (let i = -9; i <= 9; i += 2)
+      box(steel, k > 0 ? 30.78 : -14.78, 3, i, 0.14, 6, 0.14);
   }
   // Roof panels face down to keep the overhead camera clear.
-  let roof = new T.Mesh(new T.PlaneGeometry(31, 21), steel);
+  let roof = new T.Mesh(new T.PlaneGeometry(47, 21), steel);
   roof.rotation.x = Math.PI / 2;
-  roof.position.y = 6;
+  roof.position.set(8, 6, 0);
+  box(concrete, 23, -0.06, 0, 16, 0.12, 21);
+  for (let i = 16; i < 31; i += 3) box(lit, i, 5.9, 0, 0.34, 0.1, 10);
   scene.add(roof);
   for (let i = -12; i <= 12; i += 4) {
     box(steel, i, 5.75, 0, 0.18, 0.33, 20);

@@ -27,8 +27,8 @@ function test(layout, k, real, track = 0) {
       spec: boat ? spec(k, 1, 1) : vehicle(spec(k, 1, 1), real),
     };
   w.curbs = makeCurbs(w);
-  if (w.meeting) addProps(w.objects);
-  if (indoor) w.stones = stoneField(true, 4, indoorFloor);
+  if (layout === 5 || layout === 6) addProps(w.objects);
+  if (indoor && !boat) w.stones = stoneField(true, 4, indoorFloor);
   if (!boat) {
     const levels = w.road.map((a) =>
       w.river || w.meeting
@@ -57,13 +57,18 @@ function test(layout, k, real, track = 0) {
     let p =
       w.road[
         (idx +
-          (indoor || (track && layout === 7)
-            ? 3
-            : layout === 6
-              ? 5
-              : boat
-                ? 6
-                : 5)) %
+          (w.basin && boat
+            ? Math.max(
+                2,
+                Math.round(((indoor ? 1.6 : 2.1) * 360) / w.curve.getLength()),
+              )
+            : indoor || (track && layout === 7)
+              ? 3
+              : layout === 6
+                ? 5
+                : boat
+                  ? 6
+                  : 5)) %
           360
       ].p;
     let angle = Math.atan2(p.x - s.x, s.z - p.z) + s.yaw;
@@ -72,33 +77,36 @@ function test(layout, k, real, track = 0) {
       s.rate * (boat ? 0.17 : 0.05);
     // Brake before the steep downhill hairpin on the reverse ridge.
     const downhill = layout === 7 && track === 1 && idx >= 288 && idx < 320;
-    let gas = indoor
-      ? 0.57
-      : Math.min(
-          1,
-          Math.max(
-            0,
-            ((w.river
-              ? boat
-                ? 3.8
-                : 4.5
-              : w.meeting
-                ? 2.3
-                : downhill
-                  ? 2.8
-                  : layout === 5 && track === 2
-                    ? 4
-                    : layout === 6 || (layout === 5 && track === 3)
-                      ? 3.4
-                      : layout >= 7
-                        ? 5
-                        : boat
-                          ? 6
-                          : 7) -
-              s.v) *
-              1.4,
-          ),
-        );
+    let gas =
+      w.basin && boat
+        ? Math.min(1, Math.max(0, ((indoor ? 1.95 : 3.5) - s.v) * 1.4))
+        : indoor
+          ? 0.57
+          : Math.min(
+              1,
+              Math.max(
+                0,
+                ((w.river
+                  ? boat
+                    ? 3.8
+                    : 4.5
+                  : w.meeting
+                    ? 2.3
+                    : downhill
+                      ? 2.8
+                      : layout === 5 && track === 2
+                        ? 4
+                        : layout === 6 || (layout === 5 && track === 3)
+                          ? 3.4
+                          : layout >= 7
+                            ? 5
+                            : boat
+                              ? 6
+                              : 7) -
+                  s.v) *
+                  1.4,
+              ),
+            );
     step(
       s,
       w,
@@ -118,7 +126,13 @@ function test(layout, k, real, track = 0) {
     );
   }
   if (!s.finish || s.penalty > 0)
-    throw Error("Lap failed on course " + layout + " at gate " + s.next);
+    throw Error(
+      [track, s.x, s.z, s.crash, s.penalty, s.v, s.beach] +
+        " Lap failed on course " +
+        layout +
+        " at gate " +
+        s.next,
+    );
   console.log(
     track,
     layout,
@@ -143,6 +157,7 @@ for (let n = 5; n <= 8; n++) test(n, 0, true);
 
 if (process.argv.includes("--tracks")) {
   test(5, 0, true, 4);
+  for (let l of [4, 5, 7, 8]) for (let j = 0; j < 3; j++) test(l, 3, false, j);
   for (let layout of [9, 10])
     for (let j = 0; j < 3; j++) {
       test(layout, 0, true, j);

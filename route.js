@@ -1,3 +1,4 @@
+import { basinFor, circuit } from "./waters";
 import { courseRiver, bank, lagoon, keysRoute } from "./river";
 import { meetingPath } from "./meeting";
 import { sites } from "./sites";
@@ -158,11 +159,14 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
                 [-17, -4],
                 [-14, 6],
               ];
+  const basin = basinFor(layout);
+  if (boat && basin) coords = circuit(basin, track);
   const river = layout === 9 ? bank : layout === 10 ? lagoon : null;
   if (river)
     coords = (layout === 10 ? keysRoute : courseRiver)(boat, track === 2);
   if (track === 1) coords = [coords[0], ...coords.slice(1).reverse()];
-  if (track === 2 && !river) coords = shortCourse(layout, coords);
+  if (track === 2 && !river && !(boat && basin))
+    coords = shortCourse(layout, coords);
   if (track === 3) {
     const path = [
       [-46, 2],
@@ -179,7 +183,7 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     const pivot = layout === 6 ? 3 : 0;
     coords = path.slice(pivot).concat(path.slice(0, pivot));
   }
-  const meeting = layout === 5 && track === 4;
+  const meeting = !boat && layout === 5 && track === 4;
   if (meeting) coords = meetingPath;
   let curve = new T.CatmullRomCurve3(
       coords.map(
@@ -221,6 +225,10 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
     N = track === 2 ? 23 : 38;
     width = boat ? 1.83 : 2.45;
   }
+  if (boat && basin) {
+    N = layout === 4 ? 12 : 24;
+    width = layout === 4 ? 1.55 : 1.75;
+  }
   function at(t) {
     let p = curve.getPointAt(t),
       d = curve.getTangentAt(t);
@@ -228,7 +236,7 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
   }
   let gates = Array.from({ length: N }, (_, i) => at(i / N)),
     road = Array.from({ length: 360 }, (_, i) => at(i / 360));
-  if (indoor)
+  if (indoor && !boat)
     gates = coords.map(([x, z], i) => {
       let last = coords[(i + N - 1) % N],
         next = coords[(i + 1) % N];
@@ -240,5 +248,5 @@ export function courseData(boat, layout, extent, indoor, track = 0) {
         a: Math.atan2(-d.x, -d.z),
       };
     });
-  return { curve, gates, road, width, meeting, river };
+  return { curve, gates, road, width, meeting, river, basin };
 }

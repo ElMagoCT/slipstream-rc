@@ -65,7 +65,7 @@ export function makeCurbs(w) {
         [13, 25],
         [31, 46],
       ]) {
-        if (w.meeting && a < 16 && b > 0) continue;
+        if (a < 16 && b > 0) continue;
         run(-13.12, a, -13.12, b, 0.125, 0.078, red);
       }
       for (const x of [-60, -53, -46, -39, -32, -25, -18]) {

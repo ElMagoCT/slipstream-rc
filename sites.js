@@ -162,12 +162,13 @@ export function elevation(l, x, z, m = 1) {
   }
   if (l === 7)
     return (
-      8 +
-      6 * Math.sin(0.033 * x + 0.018 * z) +
-      4.8 * Math.cos(0.055 * z - 0.012 * x) +
-      2.2 * Math.cos(0.082 * x - 0.064 * z) +
-      0.56 * Math.sin(0.17 * x + 0.11 * z) +
-      0.15 * Math.cos(0.52 * z + 0.18 * x)
+      smooth(Math.max(Math.abs(x) - 72, Math.abs(z - 93) - 10) / 10) *
+      (8 +
+        6 * Math.sin(0.033 * x + 0.018 * z) +
+        4.8 * Math.cos(0.055 * z - 0.012 * x) +
+        2.2 * Math.cos(0.082 * x - 0.064 * z) +
+        0.56 * Math.sin(0.17 * x + 0.11 * z) +
+        0.15 * Math.cos(0.52 * z + 0.18 * x))
     );
   if (l === 8) return 3.85 * smooth((x + 5) / 22);
   if (l === 4 || l == null) return 0;
@@ -203,7 +204,8 @@ export function campusSurface(x, z) {
   return 0;
 }
 export function siteSurface(w, x, z) {
-  if (w.meeting) return meetingSurface(x, z, campusSurface(x, z));
+  if (w.layout === 5 || w.layout === 6)
+    return meetingSurface(x, z, campusSurface(x, z));
   return w.layout === 8
     ? 2
     : w.layout === 7
@@ -225,7 +227,8 @@ export function siteObjects(l) {
       for (let x of [4, 18.8]) for (let z of [5.4, 20.65]) round(x, d * z, 0.5);
     }
     for (let z of [-2, 6])
-      for (let i = 0; i < 6; i++) round(-66 + i * 7.25, z, 0.31);
+      for (let i = 0; i < 6; i++)
+        if (i !== 5 || z !== 6) round(-66 + i * 7.25, z, 0.31);
     for (let z of [-39, -26, -12, 14, 28, 40]) round(-15, z, 0.68);
     for (let x of [-64, -57, -50, -43, -36, -29, -22]) round(x, 45, 0.33);
     for (let x of [-58, -39, -20]) rect(x, 64, 0.42, 0.42);
@@ -246,6 +249,17 @@ export function resolveContact(s, w, x, z) {
   let hit = false,
     r = w.spec.track * 0.54;
   for (let o of w.objects || []) {
+    const base = s.height ?? 0;
+    if (
+      o.top != null &&
+      (base > o.top ||
+        base +
+          (s.height == null
+            ? 1.8
+            : Math.max(0.09, w.spec.cg * 2.6, w.spec.track * 0.72)) <
+          (o.bottom || 0))
+    )
+      continue;
     if (
       Math.abs(s.x - o.x) > (o.r || o.a) + r ||
       Math.abs(s.z - o.z) > (o.r || o.b) + r

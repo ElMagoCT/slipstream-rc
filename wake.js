@@ -54,7 +54,12 @@ export function createWake(scene) {
       const beam = spec.track,
         stern = 0.43 * spec.scale;
       const wet =
-        !p.air && !p.beach && !p.crash && p.height < 0.04 && speed > 0.45;
+        (spec.boat || p.skimming) &&
+        !p.air &&
+        !p.beach &&
+        !p.crash &&
+        p.height < 0.04 &&
+        speed > 0.45;
       let strength = wet ? Math.min(1, (speed - 0.45) / 5) : 0;
       if (prev && Math.hypot(prev.x - p.x, prev.z - p.z) > 2) break;
       for (let j = -1; j <= 1; j++) {
@@ -73,7 +78,7 @@ export function createWake(scene) {
           pos.setXYZ(
             k,
             p.x + sn * stern + cs * d,
-            0.007,
+            0.014,
             p.z + cs * stern - sn * d,
           );
           detail.setXYZW(k, u, p.meters, strength * fade, j ? 0.45 : 1);

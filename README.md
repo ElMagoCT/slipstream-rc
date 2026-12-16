@@ -2,13 +2,13 @@
 
 [Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip)
 
-Pick a map, then select a route. Willow Run and Juniper Keys share the same terrain between cars and boats. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
+All ten maps support both cars and boats. Use the named arrows under the vehicle and the map previews at the bottom to switch independently. Click the center map for the full list. With an Xbox controller, use LB and RB for vehicles, D-pad up and down for maps, and left and right for tracks. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
 
 ## Brophy RC Club
 
 [Front Lawn](https://elmagoct.github.io/slipstream-rc/?course=brophy) and [Chapel Garden](https://elmagoct.github.io/slipstream-rc/?course=chapel) open with the MT14R selected. Use the arrows to look around, then choose **Drive MT14R**. Both routes occupy the same playable area. In Free drive you can drive between them or press **G** to restart at the other route.
 
-[Club meeting · Dec 9](https://elmagoct.github.io/slipstream-rc/?course=meeting) opens a 20-gate recreation of the club run. Select **Brophy Campus** and **Lawn · Club meeting · Dec 9**. Leave the sidewalk at the green discs, round the tree by the blue foam and pass the concrete base. Follow the orange discs toward the pink markers. Exit through the gap in the red curb, turn along the asphalt and line up with the wooden board for the return. Use Explore to preview four angles. The distances and turns between visible landmarks are estimated from handheld footage.
+[Club meeting · Dec 9](https://elmagoct.github.io/slipstream-rc/?course=meeting) opens a 20-gate recreation of the club run. The default Brophy route follows the U-shaped walkway beside the chapel. Drive between the picnic table legs for a shortcut in free drive. Six low markers and foam boundaries stay on the lawn. The optional mint stripe under **Settings → Suggested driving line** connects checkpoints and shows the route on the minimap. It does not calculate the quickest line. Leave the sidewalk at the green discs, round the tree by the blue foam and pass the concrete base. Follow the orange discs toward the pink markers. Exit through the gap in the red curb, turn along the asphalt and line up with the wooden board for the return. Use Explore to preview four angles. The distances and turns between visible landmarks are estimated from handheld footage.
 
 The front lawn has 26 gates, a shallow bank, a palm-lined path and a paved drive. The 20-gate garden route passes through the arcade and around the fountain. Watch the surface and grade indicator as you move between grass, pavers and asphalt.
 
@@ -17,6 +17,10 @@ This is an unofficial interpretation of the outdoor spaces. [Google Earth](https
 ## River practice
 
 [Willow Run](https://elmagoct.github.io/slipstream-rc/?course=willow) opens the Swift Jet 32 at the middle pond. The narrow channels have a current. [Juniper Keys](https://elmagoct.github.io/slipstream-rc/?course=keys) opens the Rapids Jet 51 in a lagoon with three islands. Both are fictional jet boats. The steering response depends on pump thrust, so coasting gives much less turning authority. Model references include [jet drive steering](https://www.swellrc.com/best-rc-jet-boat/) and [Pro Boat jet handling notes](https://www.rc4max.com/upload/PRB08031T1_PRB08031-Manual-EN.95580.pdf#page=8).
+
+[Chapel river](https://elmagoct.github.io/slipstream-rc/?course=campus-river) launches a jet boat in the fictional river replacing the outer street. The other new launches are the indoor test tank, Mesa reservoir and flooded parking bay. In the four original parks, drive through the east fence opening to reach the lake.
+
+[Water skip practice](https://elmagoct.github.io/slipstream-rc/?course=skip) starts a 3S Rustler on a straight approach to the campus river. Hold W or RT to build speed in the sim. Steering, lifting off and adding ballast make crossing harder. Press F or B to recover on dry ground. The game estimates lift from speed, mass, tire geometry and drive type. The thresholds are gameplay estimates inspired by the [X-Maxx](https://www.youtube.com/watch?v=QClRzK0LTSY) and [Slash](https://www.youtube.com/watch?v=QRBxzDNW3nI) videos with specialized tires. They do not predict real vehicles' water performance.
 
 Switch to a car to run the shoreline routes on the same maps. Check the surface name in free drive and compare how far the truck coasts on gravel, packed trail, grass and soft sand. In free drive, walk within about 1.5 m of the stopped vehicle and press **E** or the right stick to pick it up. Use WASD or the right stick to carry it, then press the same button again to put it down. Stand by the waterline when launching a boat.
 

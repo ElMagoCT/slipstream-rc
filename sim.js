@@ -1,3 +1,4 @@
+import { wetDistance, planingSpeed } from "./waters";
 import { soil, channel } from "./river";
 import { resolveContact, siteSurface, elevation } from "./sites";
 import { axles } from "./axles";
@@ -10,6 +11,10 @@ export function reset(w) {
   const { p, a } = w.gates[0];
   return {
     height: w.river || w.site || w.relief ? ground(w, p.x, p.z, true) : 0,
+    skimming: false,
+    sunk: false,
+    dry: null,
+    skimMeters: 0,
     landingAngle: null,
     tumble: 0,
     scrub: 0,
@@ -61,6 +66,15 @@ export function reset(w) {
 }
 export function recover(s, w) {
   let n = reset(w);
+  if (
+    !w.boat &&
+    (s.sunk || s.skimming || wetDistance(w, s.x, s.z, shore) < 0)
+  ) {
+    const dry = s.dry || n;
+    s.x = dry.x;
+    s.z = dry.z;
+    s.yaw = dry.yaw + Math.PI;
+  }
   if (s.beach) {
     s.x = s.wetX ?? 0;
     s.z = s.wetZ ?? 0;
@@ -207,12 +221,33 @@ export function step(s, w, boat, tune, input, h, timed) {
     old = s.v,
     x = s.x,
     z = s.z;
-  let shoreDist =
-    w.river && boat
-      ? w.river(x, z)
-      : boat
-        ? m * shore(x / m, z / m, w.layout)
-        : -100;
+  let shoreDist = boat ? wetDistance(w, x, z, shore) : -100;
+  if (!boat) {
+    const d = wetDistance(w, x, z, shore);
+    if (d > 1 && !s.air && !s.crash) s.dry = { x, z, yaw: s.yaw };
+    if (s.sunk) {
+      s.height = Math.max(-0.46, s.height - h * 0.55);
+      s.pitch = Math.max(-0.55, s.pitch - h);
+      return;
+    }
+    if (d < 0 && !s.air) {
+      const min =
+        planingSpeed(w.spec, tune.ballast) *
+        (1 +
+          0.4 * Math.abs(steer) +
+          Math.abs(s.roll) * 0.32 +
+          0.35 * (1 - Math.max(0, gas)));
+      if (s.v < min || s.crash || s.vy < -5) {
+        s.sunk = true;
+        s.skimming = false;
+        s.v = s.side = s.vy = 0;
+        return;
+      }
+      if (!s.skimming) s.skimMeters = 0;
+      s.skimming = true;
+      s.skimMeters += s.v * h;
+    } else if (d >= 0) s.skimming = false;
+  }
   s.beach = shoreDist > (w.spec.jet ? -0.075 : -0.28);
   if (boat && shoreDist < -2) {
     s.wetX = x;
@@ -264,6 +299,7 @@ export function step(s, w, boat, tune, input, h, timed) {
       s.z += (-cs * s.v - sn * s.side) * h;
       if (w.site) resolveContact(s, w, x, z);
       const bounds =
+        w.basin?.bounds ||
         w.site?.bounds ||
         (w.indoor
           ? [-12.2, 12.2, -6.8, 6.8]
@@ -305,7 +341,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     for (let { p } of w.road)
       roadDist = Math.min(roadDist, (p.x - x) ** 2 + (p.z - z) ** 2);
   s.off = !boat && roadDist > w.width ** 2;
-  if (w.site) {
+  if (w.site && !boat) {
     s.surface = siteSurface({ ...w, off: s.off }, x, z);
     s.off = s.surface === 0 || s.surface === 3;
   }
@@ -335,7 +371,7 @@ export function step(s, w, boat, tune, input, h, timed) {
 
   let limit = grip * (boat ? 18 : rock ? 14 : s.off ? 12 : 18.9),
     power = tune.power * 0.01;
-  if (w.site) limit = grip * [10.6, 16.2, 18.6, 9.5, 13.8][s.surface];
+  if (w.site && !boat) limit = grip * [10.6, 16.2, 18.6, 9.5, 13.8][s.surface];
   if (w.river && !boat) {
     s.surface = soil(x, z, w.river(x, z));
     limit = grip * [10.6, 11.8, 7.2, 15.5][s.surface];
@@ -452,19 +488,24 @@ export function step(s, w, boat, tune, input, h, timed) {
   if (w.river && !boat) accel -= s.v * [0.14, 0.25, 0.86, 0.09][s.surface];
   if (slide && !boat) accel -= s.v * 2.4;
   if (s.beach) {
-    let normalVelocity = w.river
-      ? (w.river(
-          x + (-sn * s.v + cs * s.side) * h,
-          z + (-cs * s.v - sn * s.side) * h,
-        ) -
-          shoreDist) /
-        h
-      : (x * (-sn * s.v + cs * s.side) + z * (-cs * s.v - sn * s.side)) /
-        Math.max(1, Math.hypot(x, z));
+    let normalVelocity =
+      w.river || w.basin
+        ? ((w.river || w.basin.bank)(
+            x + (-sn * s.v + cs * s.side) * h,
+            z + (-cs * s.v - sn * s.side) * h,
+          ) -
+            shoreDist) /
+          h
+        : (x * (-sn * s.v + cs * s.side) + z * (-cs * s.v - sn * s.side)) /
+          Math.max(1, Math.hypot(x, z));
     if (normalVelocity >= 0 && shoreDist > 0 && gas * s.v >= 0)
       accel = -s.v * 14;
     else accel -= s.v * 2;
     s.side *= Math.exp(-h * 11);
+  }
+  if (s.skimming) {
+    accel = -s.v * (0.19 + 0.72 * (1 - gas) + 0.7 * Math.abs(steer));
+    limit *= 0.14;
   }
   if (s.air) accel = -0.035 * s.v;
   s.v = clamp(s.v + accel * h, -top * 0.44, top * 1.25);
@@ -586,12 +627,6 @@ export function step(s, w, boat, tune, input, h, timed) {
       s.x += flow * h;
       s.z += flow * h * 0.588 * Math.cos(x * 0.098);
     }
-    if (!boat && d < 0.06 && !s.air && d < w.river(x, z)) {
-      s.x = x;
-      s.z = z;
-      s.v *= -0.08;
-      s.side *= 0.1;
-    }
   }
   s.meters += Math.hypot(s.x - x, s.z - z);
   s.peak = Math.max(s.peak, speed);
@@ -627,8 +662,7 @@ export function step(s, w, boat, tune, input, h, timed) {
   if (
     boat &&
     shoreDist > 0 &&
-    (w.river ? w.river(s.x, s.z) : m * shore(s.x / m, s.z / m, w.layout)) >
-      shoreDist &&
+    wetDistance(w, s.x, s.z, shore) > shoreDist &&
     shoreDist > 1.8
   ) {
     s.x = x;
@@ -638,16 +672,16 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   let xmax = w.indoor ? 12.22 : 71 * m,
     zmax = w.indoor ? 6.86 : 69 * m;
-  if (w.site) {
-    let [a, b, c, d] = w.site.bounds;
+  if (w.basin || w.site) {
+    let [a, b, c, d] = w.basin?.bounds || w.site.bounds;
     if (s.x < a || s.x > b || s.z < c || s.z > d) {
       s.x = clamp(s.x, a, b);
       s.z = clamp(s.z, c, d);
       s.v *= 0.08;
       s.side = 0;
     }
-  } else if (!boat && (Math.abs(s.x) > xmax || Math.abs(s.z) > zmax)) {
-    s.x = clamp(s.x, -xmax, xmax);
+  } else if (!boat && (s.x < -xmax || s.x > 249 * m || Math.abs(s.z) > zmax)) {
+    s.x = clamp(s.x, -xmax, 249 * m);
     s.z = clamp(s.z, -zmax, zmax);
     s.v = 0;
     s.side = 0;
@@ -888,7 +922,7 @@ export function step(s, w, boat, tune, input, h, timed) {
     !boat && !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
   s.bounce += (-s.compression * 640 - s.bounce * 25) * h;
   s.compression = clamp(s.compression + s.bounce * h, -0.035, 0.026);
-  if (!timed && !w.indoor && !w.meeting) return;
+  if (!timed && !w.indoor && !w.meeting && !(boat && w.basin)) return;
   let g = w.gates[s.next % w.gates.length],
     dx = s.x - g.p.x,
     dz = s.z - g.p.z;

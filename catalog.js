@@ -118,16 +118,8 @@ export function selectModel(cfg, id, cells) {
   cfg.size = m.size ?? 1;
   cfg.hull = m.hull ?? 0;
   cfg.pack = Math.max(0, packs.indexOf(cfg.batteries[m.id]));
-  if (cfg.boat && cfg.layout >= 4 && cfg.layout < 9) {
-    cfg.landMap = cfg.layout;
-    cfg.layout = cfg.lake ?? 0;
-  }
-  if (cfg.layout >= 9) delete cfg.landMap;
-  if (!cfg.boat && cfg.landMap != null) {
-    cfg.lake = cfg.layout;
-    cfg.layout = cfg.landMap;
-    delete cfg.landMap;
-  }
+  if (cfg.boat && cfg.layout === 6) cfg.layout = 5;
+  delete cfg.landMap;
   return m;
 }
 export function setupModel(cfg, m) {
@@ -150,6 +142,8 @@ export function setupModel(cfg, m) {
 }
 export function picker(m, p, pad) {
   const idx = models.indexOf(m);
+  const neighbor = (d) =>
+    models[(idx + d + models.length) % models.length].name;
   const desc = (o) =>
     o.car
       ? o.car.brand
@@ -157,7 +151,9 @@ export function picker(m, p, pad) {
         ? fleet[o.hull].brand
         : "Slipstream";
   return (
-    '<div class="picker"><div class="row"><button aria-label="Previous vehicle" id="prevVehicle">‹</button><select aria-label="Vehicle" id="vehicle">' +
+    '<div class="picker"><div class="row"><button aria-label="Previous vehicle" id="prevVehicle">‹ <span>' +
+    neighbor(-1) +
+    '</span></button><select aria-label="Vehicle" id="vehicle">' +
     models
       .map(
         (o) =>
@@ -172,7 +168,9 @@ export function picker(m, p, pad) {
           "</option>",
       )
       .join("") +
-    '</select><button aria-label="Next vehicle" id="nextVehicle">›</button></div><div class="row packRow"><small>' +
+    '</select><button aria-label="Next vehicle" id="nextVehicle"><span>' +
+    neighbor(1) +
+    '</span> ›</button></div><div class="row packRow"><small>' +
     String(idx + 1).padStart(2, "0") +
     " / " +
     models.length +

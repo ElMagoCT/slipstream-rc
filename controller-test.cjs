@@ -71,6 +71,11 @@ const { chromium } = require("playwright-core"),
     await input("axis", 0, 0);
     await page.click("#skipHelp");
     await contains("ui", "RT / LT");
+    await input("button", 3, 1);
+    await page.waitForFunction(
+      () => document.getElementById("season")?.value === "spring",
+    );
+    await input("button", 3, 0);
     await page.selectOption("#venue", "5");
     await page.selectOption("#track", "3");
     assert.equal(await page.inputValue("#track"), "3");

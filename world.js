@@ -1,3 +1,4 @@
+import { addSeason, seasonStyle } from "./seasons";
 import { guidance } from "./guideline";
 import { waterDetails } from "./waters";
 import { shore as lakeBank } from "./terrain";
@@ -73,7 +74,15 @@ function weathered(params) {
   };
   return mat;
 }
-export function build(boat, layout, color, spec, track = 0) {
+export function build(
+  boat,
+  layout,
+  color,
+  spec,
+  track = 0,
+  season = "original",
+) {
+  const style = seasonStyle(layout, season);
   const site = sites[layout],
     indoor = layout === 4,
     extent = layout >= 9 ? 1.28 : site?.extent || [1, 1, 1.75, 2.4, 1][layout];
@@ -201,8 +210,8 @@ export function build(boat, layout, color, spec, track = 0) {
  vec2 uv=proj.xy/proj.w+n.xz*vec2(.085,.155);
  vec3 col=texture2D(tDiffuse,uv).rgb;
  float fres=pow(1.-max(dot(e,n),0.),3.);
- col=mix(vec3(.009,.086,.106),col,.26+.69*fres);
- col+=vec3(2.,1.8,1.2)*pow(max(0.,dot(r,normalize(vec3(.82,.34,.44)))),400.);
+ col=mix(${style.season === "summer" ? "vec3(.005,.156,.185)" : style.season === "winter" ? "vec3(.029,.079,.13)" : "vec3(.009,.086,.106)"},col,.26+.69*fres);
+ col+=vec3(2.,1.8,1.2)*pow(max(0.,dot(r,normalize(vec3(.82,.34,.44)))),${style.season === "summer" ? "170." : "400."});
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`,
@@ -236,7 +245,7 @@ export function build(boat, layout, color, spec, track = 0) {
   }
   let objects = [];
   if (river) {
-    riverScene(scene, grass, gravel, gates, width, boat, river);
+    riverScene(scene, grass, gravel, gates, width, boat, river, style);
     scene.fog.density = 0.012;
   } else if (site) {
     grass.repeat.set(1, 1);
@@ -246,6 +255,7 @@ export function build(boat, layout, color, spec, track = 0) {
       dry || { gates, road, width, meeting },
       gravel,
       grass,
+      style,
     );
     if (layout === 8) {
       sun.intensity = 0.65;
@@ -267,7 +277,7 @@ export function build(boat, layout, color, spec, track = 0) {
     let environment = new T.Group();
     scene.add(environment);
     environment.scale.set(extent, 1, extent);
-    park(environment, boat, layout, ramps, jumps, gravel, grass);
+    park(environment, boat, layout, ramps, jumps, gravel, grass, style);
     for (let j of jumps) {
       j.x *= extent;
       j.z *= extent;
@@ -278,9 +288,20 @@ export function build(boat, layout, color, spec, track = 0) {
     if (!boat) {
       let ground = mesh(
         new T.PlaneGeometry(166 * extent, 206 * extent, 320, 396),
-        weathered({ map: grass, color: 0xb0a66b }),
+        weathered({
+          map: grass,
+          color: style.snow ? 0xe9f3ff : style.lawn || 0xb0a66b,
+        }),
         scene,
       );
+      if (style.snow) {
+        ground.material.onBeforeCompile = (s) => {
+          s.fragmentShader = s.fragmentShader.replace(
+            "#include <map_fragment>",
+            "#include <map_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.86,.97),.84);",
+          );
+        };
+      }
       ground.geometry.rotateX(-Math.PI / 2);
       const grade = (x, z) =>
         x > 71 * extent
@@ -482,5 +503,7 @@ export function build(boat, layout, color, spec, track = 0) {
   world.curbs = makeCurbs(world);
   drawCurbs(world, scene);
   world.guide = guidance(world, curve);
+  world.season = style.season;
+  world.drift = addSeason(world, style);
   return world;
 }

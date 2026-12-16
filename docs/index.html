@@ -717,6 +717,14 @@
 .picker button span{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white}
 #home h1{font-size:clamp(30px,min(5.3vw,6.6vh),78px);max-width:46vw}
 @media(max-width:940px),(max-aspect-ratio:11/10){#mapRail{position:relative;right:auto;bottom:auto;width:min(480px,88vw)}#home .picker{width:min(480px,88vw)}#home h1{max-width:88vw}#mapRail .mapCard{height:76px}#mapRail .current{height:82px}.mapCard b{top:8px}}
+
+#home .routePick{display:grid;width:min(480px,43vw);grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px}
+#home .routePick label{margin:0;display:grid;gap:4px;grid-template-columns:minmax(0,1fr);padding:7px 10px;width:auto;background:#0c1823ed;border:1px solid #ffffff24;border-radius:9px}
+#home .routePick small{font:600 11px Barlow;color:#bad0d9;letter-spacing:.14em}
+#home .routePick .climate small{color:#89ead4}
+#home .routePick select{font:600 15px Barlow;min-width:0;max-width:100%;width:100%;padding:2px 0;border:0;background:transparent;text-overflow:ellipsis}
+#home .routePick option{background:#122430;color:white}
+@media(max-width:940px),(max-aspect-ratio:11/10){#home .routePick{width:min(480px,88vw)}}
 </style>
   <body>
     <div id="hud" hidden>
@@ -744,6 +752,6 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js?v=3.0.2"></script>
+    <script src="bundle.js?v=3.1.0"></script>
   </body>
 </html>

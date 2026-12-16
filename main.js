@@ -1,3 +1,4 @@
+import { seasonPicker, seasons } from "./seasons";
 import { basinFor, wetDistance, planingSpeed } from "./waters";
 import { shore } from "./terrain";
 import { land, materials, channel, pools, islands } from "./river";
@@ -40,6 +41,7 @@ let cfg = {
   boat: 0,
   layout: 5,
   line: true,
+  season: "auto",
   real: [false, false, false],
   immediate: false,
   fixedStand: false,
@@ -61,6 +63,24 @@ let cfg = {
   tunes: [stock(), { ...stock(), color: "#00bcea" }],
   ...JSON.parse(localStorage.getItem("slipSettings") || "{}"),
 };
+const seasonLink = new URLSearchParams(location.search).get("season");
+if (seasons.includes(seasonLink)) cfg.season = seasonLink;
+if (!seasons.includes(cfg.season)) cfg.season = "auto";
+function chooseSeason(value) {
+  if (!seasons.includes(value) || value === cfg.season) return;
+  cfg.season = value;
+  save();
+  load();
+  show();
+  if (seasonLink && location.protocol === "https:") {
+    const url = new URL(location.href);
+    url.searchParams.set("season", value);
+    history.replaceState(null, "", url.href);
+  }
+}
+function nextSeason() {
+  chooseSeason(seasons[(seasons.indexOf(cfg.season) + 1) % seasons.length]);
+}
 let operator;
 const chase = { yaw: 0, boom: 0, level: 0 };
 const shoulderAim = new V(),
@@ -408,7 +428,14 @@ function load() {
     });
   }
   w?.dispose();
-  w = build(cfg.boat, cfg.layout, tune().color, profile(), trackPick());
+  w = build(
+    cfg.boat,
+    cfg.layout,
+    tune().color,
+    profile(),
+    trackPick(),
+    cfg.season,
+  );
   if (w.meeting && selected.id === "car0" && tune().color === "#ff4731")
     w.car.paint.color.set("#1548df");
   if (!w.boat && !w.meeting && !w.river) w.boards = splitBoards(w.scene, w);
@@ -709,7 +736,7 @@ function show(page = "Drive") {
         .join("") +
       "</select></label>" +
       card(1) +
-      '</div><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
+      '</div><div class="routePick"><label class="venue"><small>Track</small><select id="track" aria-label="Track">' +
       routes()
         .map(
           (name, i) =>
@@ -723,6 +750,8 @@ function show(page = "Drive") {
         )
         .join("") +
       "</select></label>" +
+      seasonPicker(cfg.season, xbox()) +
+      "</div>" +
       '<div class="row">' +
       options("timed", ["Free drive", "Time trial"]) +
       (w.site ? btn("tour", "Explore ↗") : "") +
@@ -918,6 +947,7 @@ function show(page = "Drive") {
     restart(false);
     show();
   });
+  if ($("season")) $("season").onchange = (e) => chooseSeason(e.target.value);
   if ($("track")) $("track").onchange = (e) => changeTrack(+e.target.value);
   if ($("venue"))
     $("venue").onchange = (e) => {
@@ -1184,6 +1214,7 @@ onkeydown = (e) => {
     !e.repeat &&
     document.activeElement.tagName !== "SELECT"
   ) {
+    if (e.code === "KeyY") nextSeason();
     if (["ArrowUp", "ArrowDown"].includes(e.code)) {
       e.preventDefault();
       moveMap(e.code === "ArrowDown" ? 1 : -1);
@@ -1770,6 +1801,7 @@ function draw(dt, input) {
     );
   }
   time.value = b && running ? s.t : elapsed;
+  if (w.drift) w.drift(s.started && active ? s.t : elapsed, pos);
   w.chop.value = b ? (tune().chop ?? 20) * 0.01 : 0.2;
   if (b && running && !s.air && !s.beach && !carrying)
     pos.y +=
@@ -2221,6 +2253,8 @@ function loop(now) {
       (pressed(4) || pressed(5))
     )
       cycle(pressed(5) ? 1 : -1);
+    else if (!running && menu === "Drive" && tour < 0 && pressed(3))
+      nextSeason();
     else if (tour >= 0) {
       if (pressed(14) || pressed(15)) visit(tour + (pressed(15) ? 1 : -1));
       if (pressed(0) || pressed(9)) {

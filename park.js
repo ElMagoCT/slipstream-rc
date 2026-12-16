@@ -1,7 +1,7 @@
 import * as T from "three";
 import { shore, trail } from "./terrain";
 import { batch } from "./models";
-export function park(scene, boat, l, ramps, jumps, gravel, grass) {
+export function park(scene, boat, l, ramps, jumps, gravel, grass, style = {}) {
   let origin = boat ? -160 : 0,
     basin = 160 + origin;
   const mat = (color) => new T.MeshStandardMaterial({ color }),
@@ -42,7 +42,7 @@ export function park(scene, boat, l, ramps, jumps, gravel, grass) {
     100,
     (x, z) => Math.min(1.7, shore(x - basin, z, l) * 0.22),
     gravel,
-    0xe7c69f,
+    style.snow ? 0xdde9ee : 0xe7c69f,
     2.7,
   );
   if (!boat)
@@ -94,7 +94,12 @@ export function park(scene, boat, l, ramps, jumps, gravel, grass) {
       q.rotation.y = i * 2.39;
       q.updateMatrix();
       inst.setMatrixAt(i, q.matrix);
-      inst.setColorAt(i, color.setScalar(t));
+      if (style.snow && items === leaves) {
+        color
+          .setHex([0x365652, 0x4a7168, 0x99b8b7, 0xedf6ff][i % 4])
+          .multiplyScalar(0.63 + t * 0.38);
+      } else color.setScalar(t);
+      inst.setColorAt(i, color);
     });
     scene.add(inst);
   }
@@ -148,7 +153,11 @@ export function park(scene, boat, l, ramps, jumps, gravel, grass) {
     ]);
   }
   instances(new T.CylinderGeometry(0.7, 1, 1, 6), wood, trunks);
-  instances(new T.ConeGeometry(1, 1, 9), mat(l ? 0x354827 : 0x214437), leaves);
+  instances(
+    new T.ConeGeometry(1, 1, 9),
+    mat(style.snow ? 0xffffff : style.leaf?.[0] || (l ? 0x354827 : 0x214437)),
+    leaves,
+  );
   instances(new T.DodecahedronGeometry(1), mat(0x928779), rocks);
   if (!boat) {
     for (let x of [-19, -13, -7, 0, 7, 13, 19])

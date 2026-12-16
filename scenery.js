@@ -7,7 +7,7 @@ import { elevation, sites, siteObjects, campusSurface } from "./sites";
 const v = T.Vector3,
   pi = Math.PI,
   abs = Math.abs;
-export function buildScenery(scene, layout, course, gravel, grass) {
+export function buildScenery(scene, layout, course, gravel, grass, style = {}) {
   const { road, gates, width } = course,
     site = sites[layout],
     hill = layout === 7,
@@ -285,7 +285,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
           ),
         );
       const leaf = blob(
-        [0x395b25, 0x4a692c, 0x577733, 0x648141][j % 4],
+        (style.leaf || [0x395b25, 0x4a692c, 0x577733, 0x648141])[j % 4],
         x + dx,
         H + 0.68 * h + rand() * h * 0.28,
         z + dz,
@@ -336,8 +336,13 @@ export function buildScenery(scene, layout, course, gravel, grass) {
       : hill
         ? pathDist[i] < width
           ? 0xedb77f
-          : 0xba7049
-        : [0x83a44a, 0xe7c398, 0x50545b][kind];
+          : {
+              spring: 0xb98b57,
+              summer: 0xd28748,
+              autumn: 0xba5c32,
+              winter: 0xb48567,
+            }[style.season] || 0xba7049
+        : [style.lawn || 0x83a44a, 0xe7c398, 0x50545b][kind];
     if (campus && kind === 1 && x > -3) col = 0xd5906a;
     let tone = 0.93 + 0.045 * Math.cos(x * 0.6 + z * 0.31) + rand() * 0.045;
     if (kind === 0) tone *= 0.97 + 0.04 * Math.sin(z * 1.48);
@@ -665,7 +670,7 @@ export function buildScenery(scene, layout, course, gravel, grass) {
     for (let i = 0; i < 52; i++) {
       let t = (2 * pi * i) / 52;
       blob(
-        0x995c43,
+        style.season === "winter" ? 0x967673 : 0x995c43,
         181 * Math.cos(t),
         -7,
         159 * Math.sin(t),

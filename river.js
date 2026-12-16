@@ -159,15 +159,27 @@ export function keysRoute(boat, short) {
     [-16, 21],
   ];
 }
-export function riverScene(scene, grass, gravel, gates, width, boat, bank) {
+export function riverScene(
+  scene,
+  grass,
+  gravel,
+  gates,
+  width,
+  boat,
+  bank,
+  style = {},
+) {
   const geo = new T.PlaneGeometry(192, 192, 360, 360);
   geo.rotateX(-Math.PI / 2);
   const v = geo.attributes.position,
     colors = [],
     blend = [];
-  const palette = [0x849553, 0x888585, 0xdeb678, 0xa56c42].map(
-    (c) => new T.Color(c),
-  );
+  const palette = [
+    style.snow ? 0xedf4ff : style.lawn || 0x849553,
+    0x888585,
+    style.snow ? 0xd7e2e8 : 0xdeb678,
+    0xa56c42,
+  ].map((c) => new T.Color(c));
   for (let i = 0; i < v.count; i++) {
     const x = v.getX(i),
       z = v.getZ(i),
@@ -220,9 +232,16 @@ export function riverScene(scene, grass, gravel, gates, width, boat, bank) {
   const group = new T.Group();
   scene.add(group);
   const mats = [
-    0x624035, 0x47683c, 0x355646, 0x84847b, 0xafa08d, 0x849447, 0xff6429,
+    0x624035,
+    style.snow ? 0x497065 : style.leaf?.[1] || 0x47683c,
+    style.snow ? 0x274540 : style.leaf?.[0] || 0x355646,
+    0x84847b,
+    0xafa08d,
+    style.leaf?.[2] || 0x849447,
+    0xff6429,
     0xf2edd9,
   ].map((color) => new T.MeshStandardMaterial({ color }));
+  if (style.snow) mats.push(new T.MeshStandardMaterial({ color: 0xe2eff7 }));
   function add(g, m, x, y, z) {
     const o = new T.Mesh(g, mats[m]);
     o.position.set(x, y, z);
@@ -242,7 +261,7 @@ export function riverScene(scene, grass, gravel, gates, width, boat, bank) {
       for (let j = 0; j < 3; j++)
         add(
           new T.ConeGeometry(h * (0.27 - 0.045 * j), h * 0.49, 7),
-          1 + (i % 2),
+          style.snow && j === 2 ? 8 : 1 + (i % 2),
           x,
           y + h * (0.53 + j * 0.2),
           z,

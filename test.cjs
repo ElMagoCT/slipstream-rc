@@ -6,6 +6,8 @@ const { _electron } = require("playwright-core"),
     args: [
       ...(process.env.BINARY ? [] : ["docs"]),
       "--mute-audio",
+      "--disable-gpu-vsync",
+      "--disable-frame-rate-limit",
       "--test-only",
       "--user-data-dir=" + require("path").resolve("testdata" + Date.now()),
       "--disable-backgrounding-occluded-windows",
@@ -29,11 +31,20 @@ const { _electron } = require("playwright-core"),
         false,
       ),
     );
+    await p.waitForSelector("#startCar");
+    await p.click("#startSchool");
     await p.waitForSelector("#skipHelp");
-    await p.keyboard.down("w");
-    await p.waitForFunction(() =>
-      document.getElementById("lesson").innerText.includes("W"),
-    );
+    await p.waitForFunction(() => document.getElementById("loading").hidden);
+    // Another window opening can steal focus and drop a held key. Press again.
+    for (let i = 0; i < 20; i++) {
+      await p.keyboard.up("w");
+      await p.keyboard.down("w");
+      const seen = await p
+        .waitForFunction(() => document.getElementById("lesson").innerText.includes("W"), null, { timeout: 1500 })
+        .catch(() => null);
+      if (seen) break;
+      assert(i < 19, "lesson sees the W key");
+    }
     await p.keyboard.up("w");
     await p.click("#skipHelp");
     await p.click("#help");

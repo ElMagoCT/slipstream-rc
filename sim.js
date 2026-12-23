@@ -5,6 +5,9 @@ import { axles } from "./axles";
 import { transmission } from "./vehicles";
 import { recovery } from "./fleet";
 import { ground, shore, rampHeight } from "./terrain";
+import { stepHull, floatHull } from "./hull";
+import { driveCar, suspend, surfaceName } from "./chassis";
+import { bounce, bump } from "./impact";
 export const clamp = (n, a = -1, b = 1) => Math.max(a, Math.min(b, n));
 export const mix = (a, b, k) => a + (b - a) * k;
 export function reset(w) {
@@ -96,13 +99,68 @@ export function recover(s, w) {
     splits: s.splits,
     crash: null,
     beach: false,
+    ws: 0,
+    wf: 0,
+    corner: null,
+    under: null,
+    eta: null,
+    floating: false,
+    ay: 0,
+    stern: 1,
+    wet: 1,
     tip: null,
     stunt: 0,
     air: false,
   });
   s.height = s.support = contacts(s, w, false);
+  // Keep the wake already on the water. Everything else restarts at rest.
   s.pitch = s.grade;
   s.roll = s.bank;
+}
+// Put the vehicle back on the course, facing along it. In a timed run it goes
+// to the last gate it passed, so a rescue can never gain ground.
+export function rejoin(s, w, timed) {
+  recover(s, w);
+  let spot;
+  if (timed || s.next > 1) spot = w.gates[(s.next - 1 + w.gates.length) % w.gates.length];
+  if (!timed) {
+    let best = Infinity;
+    for (const a of w.road) {
+      const d = (a.p.x - s.x) ** 2 + (a.p.z - s.z) ** 2;
+      if (d < best) {
+        best = d;
+        spot = a;
+      }
+    }
+  }
+  s.missed = 0;
+  s.x = spot.p.x;
+  s.z = spot.p.z;
+  s.yaw = spot.a;
+  s.height = s.support = contacts(s, w, timed);
+  s.pitch = s.grade;
+  s.roll = s.bank;
+}
+// What the rescue button does. Upright on the spot when that is any use, else
+// back on the course. Returns where it went.
+export function rescue(s, w, timed, tune, again) {
+  if (!timed && !again && !s.beach && !s.sunk && !s.missed) {
+    recover(s, w);
+    if (canLeave(s, w, tune)) return "upright";
+  }
+  rejoin(s, w, timed);
+  return "course";
+}
+// Try it on a copy: a second and a half of gentle throttle.
+function canLeave(s, w, tune) {
+  const c = { ...s, trace: [], splits: [...s.splits], travel: [...s.travel], wk: [] },
+    need = w.indoor ? 0.3 : 0.9;
+  for (let n = 0; n < 180; n++) {
+    step(c, w, w.boat, tune, [0, 0.5, false], 1 / 120, false);
+    if (c.crash || c.sunk || c.beach) return false;
+    if (Math.hypot(c.x - s.x, c.z - s.z) > need) return true;
+  }
+  return false;
 }
 function contacts(s, w, timed) {
   let { wb, track } = w.spec,
@@ -144,6 +202,7 @@ function contacts(s, w, timed) {
           timed,
         ),
       );
+  s.wheelsH = h;
   let y = (h[0] + h[1] + h[2] + h[3]) * 0.25,
     front = (h[0] + h[2] - h[1] - h[3]) * 0.25,
     right = (h[2] + h[3] - h[0] - h[1]) * 0.25;
@@ -169,6 +228,7 @@ export function step(s, w, boat, tune, input, h, timed) {
       [s.x, s.z, s.yaw, s.height, s.pitch, s.roll].map((x) => +x.toFixed(4)),
     );
   s.t += h;
+  s.tick = h;
 
   let {
     scale,
@@ -335,7 +395,36 @@ export function step(s, w, boat, tune, input, h, timed) {
     s.z += (-cs * s.v - sn * s.side) * h;
     return;
   }
-  s.steer = mix(s.steer, steer, 1 - Math.exp(-h * (boat ? 7 : 14)));
+  if (boat) {
+    const ahead = (d) =>
+      wetDistance(
+        w,
+        x + (-sn * s.v + cs * s.side) * d,
+        z + (-cs * s.v - sn * s.side) * d,
+        shore,
+      );
+    const run = stepHull(s, w, tune, input, h, {
+      beach: s.beach,
+      onto: s.beach && shoreDist > 0 && gas * s.v >= 0 && ahead(h) >= shoreDist,
+    });
+    drift(s, w, x, h);
+    s.meters += Math.hypot(s.x - x, s.z - z);
+    s.peak = Math.max(s.peak, speed);
+    collide(s, w, boat, timed, x, z, shoreDist, h);
+    const floor = contacts(s, w, timed);
+    floatHull(s, w, run, input, h, floor, s.grade, s.bank, tune);
+    s.hang = s.air ? s.hang + h : 0;
+    capsize(s, w, boat, speed);
+    progress(s, w, boat, timed, x, z);
+    return;
+  }
+  // Low range and crawlers keep the slow-speed rock model below.
+  const geared = crawl || low;
+  if (geared && s.sprung) {
+    s.sprung = false;
+    s.support = s.height;
+  }
+  if (geared) s.steer = mix(s.steer, steer, 1 - Math.exp(-h * 14));
   let roadDist = Infinity;
   if (!boat)
     for (let { p } of w.road)
@@ -356,6 +445,61 @@ export function step(s, w, boat, tune, input, h, timed) {
     (w.indoor
       ? z < -3.35
       : Math.abs(x / m + 10) < 3.4 || Math.abs(x / m - 11) < 3);
+  if (!geared) {
+    const name = surfaceName(w, s, rock);
+    const run = driveCar(
+      s,
+      w,
+      tune,
+      [steer, gas, slide],
+      h,
+      {
+        surface: name,
+        brake: brakeOnly || (tune.immediate && gas < 0 && s.v > 0.3),
+        grip: name === "rock" && loose ? 0.86 : 1,
+        drag: s.skimming ? 0.19 + 0.72 * (1 - gas) + 0.7 * Math.abs(steer) : 0,
+      },
+    );
+    const sn2 = Math.sin(s.yaw),
+      cs2 = Math.cos(s.yaw),
+      forward = s.v * (s.air ? 1 : Math.cos(s.grade)),
+      across = s.side * (s.air ? 1 : Math.cos(s.bank));
+    s.x += (-sn2 * forward + cs2 * across) * h;
+    s.z += (-cs2 * forward - sn2 * across) * h;
+    s.meters += Math.hypot(s.x - x, s.z - z);
+    s.peak = Math.max(s.peak, speed);
+    collide(s, w, boat, timed, x, z, shoreDist, h);
+    const g0 = s.grade,
+      b0 = s.bank,
+      was = s.wheelsH;
+    contacts(s, w, timed);
+    if (was && !s.air) {
+      // A step taller than the wheel can climb stops it, instead of flipping
+      // the car up it. Only the tall lawn kerb on campus is like that.
+      const tall = Math.max(0.085, 1.8 * (w.spec.radius || 0.079 * scale)),
+        lead = s.v >= 0 ? [0, 2] : [1, 3],
+        up = lead.map((i) => s.wheelsH[i] - was[i] > tall && s.wheelsH[i] > s.height + tall * 0.6);
+      if (up[0] || up[1]) {
+        const dir = Math.sign(s.v) || 1,
+          lean = up[0] && up[1] ? 0 : up[0] ? 0.5 : -0.5;
+        s.x = x;
+        s.z = z;
+        bounce(s, w, (sn2 + cs2 * lean) * dir, (cs2 - sn2 * lean) * dir);
+        contacts(s, w, timed);
+      }
+    }
+    const blend = s.air ? 0 : 1 - Math.exp(-h * 34);
+    s.grade = mix(g0, s.grade, blend);
+    s.bank = mix(b0, s.bank, blend);
+    suspend(s, w, run, s.wheelsH, h);
+    s.hang = s.air ? s.hang + h : 0;
+    capsize(s, w, boat, speed);
+    s.stunt =
+      !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
+    s.bounce = s.compression = 0;
+    progress(s, w, boat, timed, x, z);
+    return;
+  }
   const contact = clamp(
     1 - (Math.max(...s.travel) - Math.min(...s.travel)) / (scale * 0.21),
     0.52,
@@ -610,82 +754,9 @@ export function step(s, w, boat, tune, input, h, timed) {
     across = s.side * (boat || s.air ? 1 : Math.cos(s.bank));
   s.x += (-sn * forward + cs * across) * h;
   s.z += (-cs * forward - sn * across) * h;
-  if (w.river) {
-    const d = w.river(s.x, s.z);
-    if (
-      w.layout === 9 &&
-      boat &&
-      !s.air &&
-      d < -0.2 &&
-      Math.abs(x) > 13 &&
-      Math.abs(x) < 37
-    ) {
-      const flow =
-        0.48 *
-        clamp((-d - 0.2) / 2, 0, 1) *
-        Math.sin((Math.PI * (Math.abs(x) - 13)) / 24);
-      s.x += flow * h;
-      s.z += flow * h * 0.588 * Math.cos(x * 0.098);
-    }
-  }
   s.meters += Math.hypot(s.x - x, s.z - z);
   s.peak = Math.max(s.peak, speed);
-  let hit = w.site ? resolveContact(s, w, x, z) : false;
-  if (!w.meeting && (timed || !boat))
-    for (let g of w.gates)
-      for (let b of [-1, 1]) {
-        let dx = s.x - g.p.x - b * w.width * g.r.x,
-          dz = s.z - g.p.z - b * w.width * g.r.z,
-          r = (boat ? 0.21 : 0.02) + track * 0.55,
-          l = Math.hypot(dx, dz);
-        if (
-          l < r &&
-          l > 0.0001 &&
-          (w.indoor || s.height - elevation(w.layout, g.p.x, g.p.z, m) < 0.5)
-        ) {
-          s.x += dx * (r / l - 1);
-          s.z += dz * (r / l - 1);
-          hit = true;
-        }
-      }
-  if (hit && s.impact < s.t && w.indoor) {
-    s.penalty += 2;
-    s.impact = s.t + 0.8;
-    s.v *= 0.45;
-  }
-  if (hit && s.impact < s.t) {
-    s.rr += clamp(s.side + old * 0.55, -10, 10);
-    s.v *= -0.18;
-    s.side *= 0.15;
-    s.impact = s.t + 0.3;
-  }
-  if (
-    boat &&
-    shoreDist > 0 &&
-    wetDistance(w, s.x, s.z, shore) > shoreDist &&
-    shoreDist > 1.8
-  ) {
-    s.x = x;
-    s.z = z;
-    s.v *= 0.5;
-    s.side = 0;
-  }
-  let xmax = w.indoor ? 12.22 : 71 * m,
-    zmax = w.indoor ? 6.86 : 69 * m;
-  if (w.basin || w.site) {
-    let [a, b, c, d] = w.basin?.bounds || w.site.bounds;
-    if (s.x < a || s.x > b || s.z < c || s.z > d) {
-      s.x = clamp(s.x, a, b);
-      s.z = clamp(s.z, c, d);
-      s.v *= 0.08;
-      s.side = 0;
-    }
-  } else if (!boat && (s.x < -xmax || s.x > 249 * m || Math.abs(s.z) > zmax)) {
-    s.x = clamp(s.x, -xmax, 249 * m);
-    s.z = clamp(s.z, -zmax, zmax);
-    s.v = 0;
-    s.side = 0;
-  }
+  collide(s, w, boat, timed, x, z, shoreDist, h);
 
   let prevGrade = s.grade,
     prevBank = s.bank,
@@ -904,6 +975,114 @@ export function step(s, w, boat, tune, input, h, timed) {
   }
   s.roll += s.rr * h;
   s.pitch += s.pr * h;
+  capsize(s, w, boat, speed);
+  s.stunt =
+    !boat && !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
+  s.bounce += (-s.compression * 640 - s.bounce * 25) * h;
+  s.compression = clamp(s.compression + s.bounce * h, -0.035, 0.026);
+  progress(s, w, boat, timed, x, z);
+}
+function collide(s, w, boat, timed, x, z, shoreDist, h) {
+  const m = w.extent || 1,
+    { track } = w.spec,
+    px = s.x,
+    pz = s.z;
+  let hit = w.site ? resolveContact(s, w, x, z) : false;
+  if (w.others) bump(s, w);
+  if (!boat) {
+    // Banks too steep to roll up are walls, not ramps.
+    const rise = ground(w, s.x, s.z, timed) - ground(w, x, z, timed),
+      moved = Math.hypot(s.x - x, s.z - z);
+    if (rise > 0.3 && rise > moved * 1.6 && ground(w, s.x, s.z, timed) > s.height + 0.25) {
+      const e = 0.05,
+        gx = ground(w, x + e, z, timed) - ground(w, x - e, z, timed),
+        gz = ground(w, x, z + e, timed) - ground(w, x, z - e, timed),
+        wall = Math.hypot(gx, gz) > 1e-4;
+      const nx = wall ? -gx : x - s.x,
+        nz = wall ? -gz : z - s.z;
+      s.x = x;
+      s.z = z;
+      bounce(s, w, nx, nz);
+    }
+  }
+  if (!w.meeting && (timed || !boat))
+    for (let g of w.gates)
+      for (let b of [-1, 1]) {
+        let dx = s.x - g.p.x - b * w.width * g.r.x,
+          dz = s.z - g.p.z - b * w.width * g.r.z,
+          r = (boat ? 0.21 : 0.02) + track * 0.55,
+          l = Math.hypot(dx, dz);
+        if (
+          l < r &&
+          l > 0.0001 &&
+          (w.indoor || s.height - elevation(w.layout, g.p.x, g.p.z, m) < 0.5)
+        ) {
+          s.x += dx * (r / l - 1);
+          s.z += dz * (r / l - 1);
+          hit = true;
+        }
+      }
+  if (hit) {
+    const force = bounce(s, w, s.x - px, s.z - pz);
+    if (w.indoor && s.impact < s.t) {
+      s.penalty += 2;
+      s.impact = s.t + 0.8;
+    } else if (force > 0.6) s.impact = s.t + 0.3;
+  }
+  if (
+    boat &&
+    shoreDist > 0 &&
+    wetDistance(w, s.x, s.z, shore) > shoreDist &&
+    shoreDist > 1.8
+  ) {
+    s.x = x;
+    s.z = z;
+    s.v *= 0.5;
+    s.side = 0;
+  }
+  let xmax = w.indoor ? 12.22 : 71 * m,
+    zmax = w.indoor ? 6.86 : 69 * m;
+  if (w.basin || w.site) {
+    let [a, b, c, d] = w.basin?.bounds || w.site.bounds;
+    if (s.x < a || s.x > b || s.z < c || s.z > d) {
+      const ox = s.x,
+        oz = s.z;
+      s.x = clamp(s.x, a, b);
+      s.z = clamp(s.z, c, d);
+      bounce(s, w, s.x - ox, s.z - oz);
+    }
+  } else if (!boat && (s.x < -xmax || s.x > 249 * m || Math.abs(s.z) > zmax)) {
+    const ox = s.x,
+      oz = s.z;
+    s.x = clamp(s.x, -xmax, 249 * m);
+    s.z = clamp(s.z, -zmax, zmax);
+    bounce(s, w, s.x - ox, s.z - oz);
+  }
+
+}
+function drift(s, w, x, h) {
+  const boat = true;
+  if (w.river) {
+    const d = w.river(s.x, s.z);
+    if (
+      w.layout === 9 &&
+      boat &&
+      !s.air &&
+      d < -0.2 &&
+      Math.abs(x) > 13 &&
+      Math.abs(x) < 37
+    ) {
+      const flow =
+        0.48 *
+        clamp((-d - 0.2) / 2, 0, 1) *
+        Math.sin((Math.PI * (Math.abs(x) - 13)) / 24);
+      s.x += flow * h;
+      s.z += flow * h * 0.588 * Math.cos(x * 0.098);
+    }
+  }
+}
+function capsize(s, w, boat, speed) {
+  const { track, scale } = w.spec;
   if (Math.abs(s.roll) > 1.33 || Math.abs(s.pitch) > 1.46) {
     s.tip = Math.abs(s.roll) > 1.33 ? "roll" : "pitch";
     s.sign = Math.sign(s[s.tip]);
@@ -918,27 +1097,36 @@ export function step(s, w, boat, tune, input, h, timed) {
       );
     s.crash = boat ? "Capsized" : s.tip === "roll" ? "Rolled over" : "Flipped";
   }
-  s.stunt =
-    !boat && !s.air && s.pitch - s.grade > 0.16 ? (s.stunt || 0) + h : 0;
-  s.bounce += (-s.compression * 640 - s.bounce * 25) * h;
-  s.compression = clamp(s.compression + s.bounce * h, -0.035, 0.026);
+}
+function progress(s, w, boat, timed, x, z) {
   if (!timed && !w.indoor && !w.meeting && !(boat && w.basin)) return;
-  let g = w.gates[s.next % w.gates.length],
-    dx = s.x - g.p.x,
-    dz = s.z - g.p.z;
-  if (
-    (x - g.p.x) * g.d.x + (z - g.p.z) * g.d.z < 0 &&
-    dx * g.d.x + dz * g.d.z >= 0 &&
-    Math.abs(dx * g.r.x + dz * g.r.z) < w.width
-  ) {
-    s.splits.push(s.t);
-    if (s.next === w.gates.length) {
-      if (timed) s.finish = true;
+  // Narrow footpath courses count a gate from a little outside the markers.
+  const reach = w.indoor ? w.width : Math.max(w.width, 1.25),
+    passed = (g) =>
+      (x - g.p.x) * g.d.x + (z - g.p.z) * g.d.z < 0 &&
+      (s.x - g.p.x) * g.d.x + (s.z - g.p.z) * g.d.z >= 0 &&
+      Math.abs((s.x - g.p.x) * g.r.x + (s.z - g.p.z) * g.r.z) < reach;
+  const n = w.gates.length;
+  if (passed(w.gates[s.next % n])) {
+    s.missed = 0;
+    // The line is crossed part of the way through a tick. Use that moment.
+    const g = w.gates[s.next % n],
+      a = (x - g.p.x) * g.d.x + (z - g.p.z) * g.d.z,
+      b = (s.x - g.p.x) * g.d.x + (s.z - g.p.z) * g.d.z,
+      at = s.t - (s.tick || 0) * (b / (b - a));
+    s.splits.push(at);
+    if (s.next === n) {
+      (s.lapTimes ??= []).push(at - (s.lapFrom || 0));
+      s.lapFrom = at;
+      if (timed && (s.laps || 0) + 1 >= (w.laps || 1)) {
+        s.finish = true;
+        s.finishT = at;
+      }
       else {
         s.next = 1;
         s.laps = (s.laps || 0) + 1;
         s.splits = [];
       }
     } else s.next++;
-  }
+  } else if (n > 4 && (passed(w.gates[(s.next + 1) % n]) || passed(w.gates[(s.next + 2) % n]))) s.missed = s.next;
 }

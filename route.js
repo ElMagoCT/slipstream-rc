@@ -26,7 +26,13 @@ export function tracks(layout) {
     ...(layout === 5 ? ["Club meeting · Dec 9"] : []),
   ];
 }
-function shortCourse(layout, coords) {
+function shortCourse(layout, coords, boat) {
+  // Cars stay clear of the boulder trail in the middle of these two parks. The
+  // old lines ran straight over it at racing speed. Boats keep theirs.
+  if (!boat && layout === 1)
+    return [[0, 10], [3, 6.4], [-2, 3.6], [-7.6, 2.6], [-10.4, -1.6], [-9, -6.6], [-13, -9], [-17, -4.4], [-14.6, 3], [-9, 9]];
+  if (!boat && layout === 3)
+    return [[0, 10], [11, 9], [15, 5], [12, 1.4], [5, 3.2], [-3, 3], [-9, 2], [-14, 4.5], [-10, 9]];
   switch (layout) {
     case 4:
       return [...route.slice(0, 13), [-7.3, 1.5], [-8.7, 3]];
@@ -174,22 +180,54 @@ export function courseData(
     coords = (layout === 10 ? keysRoute : courseRiver)(boat, track === 2);
   if (track === 1) coords = [coords[0], ...coords.slice(1).reverse()];
   if (track === 2 && !river && !(boat && basin))
-    coords = shortCourse(layout, coords);
+    coords = shortCourse(layout, coords, boat);
   if (track === 3) {
+    // Out through the opening in the kerb, round the chapel garden, back up the
+    // wooden ramp and home between the trees. The kerb is 12 cm high, so those
+    // are the only two places where a club truck can change sides cleanly.
     const path = [
-      [-46, 2],
-      [-30, 1],
-      [-26.6, -0.25],
-      [-18, 0],
-      [-8, 0],
-      ...sites[6].path.slice(1),
-      [-17, 10],
-      [-24, 20],
-      [-40, 31],
-      [-58, 24],
-      [-57, 10],
+      [-50, 2],
+      [-40, 2.1],
+      [-31.6, 1.4],
+      [-27, -0.75],
+      [-22, 0.7],
+      [-17.4, 2.35],
+      [-13.1, 2.4],
+      [-9.6, 3.2],
+      [-7.2, 6.4],
+      [-3.8, 8.7],
+      [0, 8.8],
+      [3.6, 9],
+      [6, 11.6],
+      [6.4, 16],
+      [11.4, 19],
+      [16.4, 15.6],
+      [16.2, 8],
+      [15.4, 1.5],
+      [17, -5.5],
+      [16.6, -14.6],
+      [12, -18.6],
+      [6.8, -15.4],
+      [6.9, -8],
+      [5.2, -1.4],
+      [0.4, 0],
+      [-4.6, -0.8],
+      [-7.6, -4.4],
+      [-8.4, -8.8],
+      [-10.2, -11.6],
+      [-13.1, -12],
+      [-16.6, -12.4],
+      [-20.6, -13.6],
+      [-25, -15.6],
+      [-32, -15],
+      [-41, -12],
+      [-51, -9.4],
+      [-60, -7.4],
+      [-63.4, -3],
+      [-61, 1],
+      [-56, 2],
     ];
-    const pivot = layout === 6 ? 3 : 0;
+    const pivot = layout === 6 ? 16 : 0;
     coords = path.slice(pivot).concat(path.slice(0, pivot));
   }
   const meeting = !boat && layout === 5 && track === 4;
@@ -258,5 +296,5 @@ export function courseData(
         a: Math.atan2(-d.x, -d.z),
       };
     });
-  return { curve, gates, road, width, meeting, river, basin };
+  return { curve, gates, road, width, meeting, river, basin, link: !boat && track === 3 && (layout === 5 || layout === 6) };
 }

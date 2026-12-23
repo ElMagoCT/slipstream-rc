@@ -799,7 +799,7 @@ export function buildScenery(scene, layout, course, gravel, grass, style = {}) {
       leaf.material.transparent = true;
       leaf.material.forceSinglePass = true;
     }
-    dressMeeting({ y, box, cyl, line, mesh, rand });
+    dressMeeting({ y, box, cyl, line, mesh, rand, link: course.link });
     addProps(obstacles);
   }
   if (course.meeting) {

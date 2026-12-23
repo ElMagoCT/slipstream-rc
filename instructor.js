@@ -3,7 +3,7 @@ const hint = document.createElement("aside");
 hint.id = "lesson";
 hint.hidden = true;
 document.body.append(hint);
-export function instructor(done) {
+export function instructor(done, boat) {
   let i = 0,
     mode = "",
     prev = "",
@@ -17,7 +17,8 @@ export function instructor(done) {
     el?.classList.add("lessonFocus");
     hint.hidden = false;
     hint.innerHTML =
-      '<div class="row between"><small>DRIVING SCHOOL　' +
+      '<div class="row between"><small>' +
+      (boat ? "BOAT SCHOOL　" : "DRIVING SCHOOL　") +
       (i + 1) +
       ' / 8</small><button id="skipHelp">Skip</button></div><strong>' +
       title +
@@ -103,7 +104,21 @@ export function instructor(done) {
       const turn = xbox ? ["Left stick"] : radio ? ["Steering"] : ["A", "D"];
       const brake = xbox ? ["LT"] : radio ? ["Brake"] : ["S"];
       const walk = xbox ? ["RB", "Right stick"] : ["Shift", "W A S D"];
-      const steps = [
+      // Boats: no brakes, no grip, and steering that needs moving water.
+      if (i === 1 && s.v > 1.6) this.moved = true;
+      if (i === 3 && this.fast == null) this.fast = Math.max(1.2, s.v);
+      if (i === 5 && this.from == null) this.from = s.yaw;
+      const water = boat && [
+        null,
+        ["Ease into the throttle", pedal, "Hold it gently. The bow lifts, then settles as the hull starts to skim.", "#speed", input[1] > 0.08 && s.v > 1],
+        ["Turn with the power on", turn, "Keep some throttle while you steer. The rudder only works in moving water.", "#map", Math.abs(input[0]) > 0.16 && input[1] > 0.05 && s.v > 0.8 && Math.abs(s.rate) > 0.15],
+        ["Let go and glide", ["Release"], "Boats have no brakes. Let go of the throttle and see how far it runs on.", "#speed", Math.abs(input[1]) < 0.06 && s.v < this.fast * 0.45],
+        ["Back up", brake, "Hold this to reverse. It is weaker than forward, so start early.", "#channels", input[1] < -0.1 && s.v < -0.15],
+        ["Come about", turn, "Turn the boat around with throttle on. When it faces you, left and right swap.", "#map", Math.abs(s.yaw - this.from) > 2.3],
+        ["Try chase view", xbox ? ["Y"] : ["C"], "Ride along behind the boat. The view name appears above your speed.", "#cam", camera !== this.startCamera],
+        ["If it flips or runs aground", xbox ? ["B"] : ["F"], "One press rights it. Press again to go back to the course. Try it now.", "#hudKeys", !!this.rescued],
+      ];
+      const land = [
         null,
         [
           "Ease into the throttle",
@@ -157,8 +172,9 @@ export function instructor(done) {
           camera === 5 && this.returned,
         ],
       ];
-      if (i === 4 && !lastWalk) lastWalk = person.feet.clone();
-      if (i === 5 && this.startZoom == null) {
+      const steps = water || land;
+      if (!boat && i === 4 && !lastWalk) lastWalk = person.feet.clone();
+      if (!boat && i === 5 && this.startZoom == null) {
         this.startZoom = zoom;
         steps[i][4] = false;
       }

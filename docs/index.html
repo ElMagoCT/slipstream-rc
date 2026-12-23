@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    content="default-src 'self' data: blob:; connect-src 'self' data: blob: ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self'"
   /><title>Slipstream RC</title
   ><meta name="viewport" content="width=device-width,initial-scale=1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121e29'/%3E%3Cpath fill='%23ff772f' d='M3 23l6-14h5L8 23zm8 0 6-14h5l-6 14zm8 0 6-14h5l-6 14z'/%3E%3C/svg%3E" />
@@ -261,6 +261,14 @@
       display: block;
       margin-top: 5px;
     }
+    #paceCue {
+      display: block;
+      margin-top: 6px;
+      font: 800 13px/1.25 system-ui, sans-serif;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    #paceCue:empty { display: none }
     #speed {
       font-size: 64px;
     }
@@ -738,6 +746,51 @@
 #selectionScene.editing .vehicleStand{top:50%;width:min(53vw,100vh)}
 @media(max-width:940px){.vehicleStand{left:76%;width:45vw;top:46%}}
 @media(max-aspect-ratio:11/10){.vehicleStand,#selectionScene.editing .vehicleStand{left:72%;top:21%;width:50vw}}
+
+#loading{position:fixed;inset:0;z-index:9;background:#0b141c center/cover;display:grid;place-items:center;text-align:center}
+#loading strong{display:block;font-size:44px;margin:10px 0 18px}
+#loading i{display:block;width:180px;height:3px;margin:auto;background:linear-gradient(90deg,transparent,#ff702a,transparent);background-size:60px 100%;background-repeat:no-repeat;animation:load 1s linear infinite}
+@keyframes load{from{background-position:-60px 0}to{background-position:180px 0}}
+
+.welcome{align-self:start;margin:auto 0;max-width:min(1180px,92vw)}
+.welcome h1{font-size:clamp(44px,min(7vw,11vh),104px);margin:10px 0 3vh}
+.bigRow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:20px}
+.big{position:relative;height:clamp(190px,32vh,330px);background-size:cover;background-position:center;border-radius:14px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;border:1px solid #ffffff40}
+.big:hover,.big:focus-visible{border-color:#ff8a4c;box-shadow:inset 0 0 0 2px #ff702a}
+.big b{font:italic 800 40px/1 Race;text-transform:uppercase}
+.big span{color:#d5dee3;margin-top:6px}
+.big img{position:absolute;left:50%;top:44%;width:74%;transform:translate(-50%,-50%);filter:drop-shadow(0 14px 14px #0008)}
+#ui[data-page=Welcome] nav,#ui[data-page=Welcome] footer{visibility:hidden}
+#ui[data-page=Challenges] .panel{width:min(980px,92vw)}
+.challengeGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.challenge{text-align:left;display:grid;gap:5px;align-content:start;padding:14px 16px}
+.challenge b{font-size:19px}
+.challenge span{color:#c3ced5;font-size:14px;line-height:1.35}
+.challenge em{color:#ffa36f;font-size:14px}
+.medal{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;background:#ffc53d;box-shadow:inset 0 -3px #0003}
+.medal.m1{background:#dfe8ee}.medal.m2{background:#c98146}
+.badge{background:#13232f;border-radius:8px;padding:8px 8px 8px 14px}
+.joinRow input{flex:1;min-width:0;background:#0a141c;color:#fff;border:1px solid #ffffff40;border-radius:6px;padding:11px 12px;font:700 20px Barlow;letter-spacing:.16em;text-transform:uppercase;user-select:text}
+.code{text-align:right}.code strong{font-size:38px;letter-spacing:.06em;color:#8bf0e6;user-select:text}
+.grid{list-style:none;margin:14px 0;padding:0}
+.grid li{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #ffffff1f}
+.grid li small{display:inline;color:#8edbd7}.grid em{margin-left:auto;color:#c5d1d8;font-variant-numeric:tabular-nums}
+.grid i,#standings i{width:11px;height:20px;border-radius:3px;display:inline-block}
+.warn{color:#ffc07a}.raceSet{color:#fff}
+button[disabled]{opacity:.55;cursor:default}
+#standings{position:fixed;left:3vw;top:17vh;margin:0;padding:8px 14px;list-style:none;background:#091520c8;border-radius:9px;font-size:15px;pointer-events:none}
+#standings li{display:flex;align-items:center;gap:9px;padding:4px 0;color:#cfd9df}
+#standings .me{color:#fff;font-weight:700}
+#standings i{width:8px;height:16px}
+#count{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);font:italic 800 clamp(70px,14vh,150px)/1 Race;text-transform:uppercase;text-shadow:0 6px 30px #000a;pointer-events:none}
+#raceMenu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0d1822f7;padding:24px 28px;border-radius:14px;border:1px solid #ffffff30}
+#raceMenu .row{margin-top:18px}
+@media(max-width:760px){.bigRow{grid-template-columns:1fr}.big{height:140px}.big img{width:38%;left:75%}.welcome{overflow:auto;max-height:80vh}}
+
+body:has(#ui[data-page=Welcome]:not([hidden])) .vehicleStand{display:none}
+.welcome{width:min(1180px,92vw)}
+.step{display:block;margin:14px 0 10px;color:#8bf0e6}
+.hold{height:8px;border-radius:4px;background:#2b3a45;overflow:hidden}.hold i{display:block;height:100%;width:0;background:#ff782e}
 </style>
   <body>
     <div id="hud" hidden>
@@ -755,7 +808,7 @@
         <div class="pill">
           <small id="cam"></small><strong id="speed"></strong> km/h<small
             id="channels"
-          ></small>
+          ></small><span id="paceCue"></span>
         </div>
         <div class="pill" id="hudKeys">
           R　Restart　　 C　Camera　　 Esc　Menu
@@ -765,6 +818,10 @@
     </div>
     <div id="ui"></div>
     <div id="msg" hidden></div>
-    <script src="bundle.js?v=3.1.1"></script>
+    <ol id="standings" hidden></ol>
+    <div id="count" hidden></div>
+    <div id="raceMenu" hidden><strong>Leave the race?</strong><div class="row"><button id="raceStay">Keep racing</button><button id="raceQuit">Leave</button></div></div>
+    <div id="loading" hidden><div><small>Loading</small><strong id="loadingName"></strong><i></i></div></div>
+    <script src="bundle.js?v=4.1.0"></script>
   </body>
 </html>

@@ -175,9 +175,12 @@ export function baseHeight(x, z, h) {
         drop)
   );
 }
-export function ridingHeight(x, z, h) {
+// Campus link lays two more boards beside the club's one. The Dec 9 course and
+// free drive keep the single board, as it was on the day.
+export const boards = (link) => (link ? [-13.52, -12, -10.48] : [-12]);
+export function ridingHeight(x, z, h, link) {
   const y = baseHeight(x, z, h);
-  if (x >= -13.18 && x <= -12.34 && Math.abs(z + 12) < 0.74)
+  if (x >= -13.18 && x <= -12.34 && Math.abs(z + 12) < (link ? 2.26 : 0.74))
     return Math.max(y, 0.042 - (x + 13.18) * 0.185);
   if (
     Math.abs(x + 13) < 0.093 &&
@@ -193,7 +196,7 @@ export function meetingSurface(x, z, kind) {
     return x > -13 ? 2 : walkDistance(x, z) < 0 ? 1 : 0;
   return kind;
 }
-export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
+export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand, link }) {
   const green = 0x39ed36,
     orange = 0xff7313,
     pink = 0xff4d94,
@@ -369,7 +372,8 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
     [3.14, 20],
   ])
     box(0xc92b34, -13, -0.052, (a + b) * 0.5, 0.185, 0.145, b - a);
-  const board = box(0xc3aa80, -12.76, -0.052, -12, 0.855, 0.034, 1.48);
+  for (const at of boards(link)) {
+  const board = box(0xc3aa80, -12.76, -0.052, at, 0.855, 0.034, 1.48);
   board.rotation.z = -0.183;
   for (let j = 0; j < 5; j++) {
     let x = -12.48 - j * 0.145;
@@ -377,11 +381,12 @@ export function dressMeeting({ y, box, cyl, line, mesh, gates, width, rand }) {
       0x97795a,
       x,
       0.043 - (x + 13.18) * 0.185,
-      -12,
+      at,
       0.005,
       0.002,
       1.44,
     ).rotation.z = -0.183;
+  }
   }
   // Expansion seams and scattered leaves around the turn.
   for (let i = 0; i < 2; i++)

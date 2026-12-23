@@ -1,10 +1,20 @@
 # Slipstream RC
 
-[Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/latest/download/Slipstream-RC-Windows.zip)
+[Play in your browser](https://elmagoct.github.io/slipstream-rc/) · [Download Windows x64](https://github.com/ElMagoCT/slipstream-rc/releases/download/v4.1.0/Slipstream-RC-Windows.zip)
 
 All ten maps support both cars and boats. Use the named arrows under the vehicle and the map previews at the bottom to switch independently. Click the center map for the full list. With an Xbox controller, use LB and RB for vehicles, D-pad up and down for maps, and left and right for tracks. Free drive lets you practice without a timer. Time trial adds ordered gates, split times and ghosts.
 
 The Drive menu uses vehicle stills and map photos. Open Garage to rotate the model or change paint. Explore loads the full scenery at supported venues. Drive and Launch use the selected course at the resolution chosen in Settings.
+
+## New in 4.1
+
+**Challenges** are 11 fixed tests with medals: laps, stopping on a mark and docking. Everyone gets the same vehicle and setup. **Race** (Windows version) lets up to eight computers on one network race cars or boats. Every computer needs the same version. The first time you host, Windows may ask to allow it on the network. One hosts and reads out a 7 letter code. Nicknames are picked for you and there is no chat.
+
+Cars now have real wheel speed, so tires spin, lock and recover. Grip, sliding and rolling loss differ on asphalt, pavers, dirt, gravel, grass and sand, and each wheel has its own spring. Boats float on the waves you see, ride over wakes, and slow down like boats. A rudder needs water moving past it. A jet needs throttle. The **driving line** shows where to accelerate (green), ease off (amber) and slow down (red). **Settings → Driving help** turns the gyro, traction and air help off.
+
+**F** (B on a controller) turns the vehicle upright. Press it again to go back to the course. In a time trial it returns you to the last gate and adds 3 seconds. Lap records start fresh because the handling changed. Old records stay in storage.
+
+For a shared computer, open Settings and switch on **Shared computer**. After three minutes without input it returns to the start screen with a fresh setup.
 
 ## Seasons
 
@@ -74,7 +84,7 @@ Start with a 2S buggy on the stand. Drive away, turn and bring it back. Switch t
 | Restart | R | X |
 | Pause | Esc | Menu |
 
-Zoom is remembered separately for each camera. In Time trial, recovery restarts the run. Alpine Park and Amber Cove have pace ghosts recorded with a 3S truck or the original Vector. The other courses use your personal ghost after your first lap. Records are separate for each park, vehicle, size and power setup.
+Zoom is remembered separately for each camera. In Time trial, recovery returns to the last gate and adds 3 seconds. Alpine Park and Amber Cove have pace ghosts recorded with a 3S truck or the original Vector. The other courses use your personal ghost after your first lap. Records are separate for each park, vehicle, size and power setup.
 
 ## Precision driving
 
@@ -96,9 +106,9 @@ Try a bumpy stretch like the forest section in [RC Buyer's MT14R run](https://ww
 
 ### Reading the water
 
-Watch the thin trail behind the boat in [MrMad2424's 4S Blackjack pass](https://www.youtube.com/watch?v=suuuOmUcCkg&t=272s). Make a wide arc and lift off. Look for the bow settling and the wake spreading along the line you took. The wake is visual only. The propeller can temporarily lose thrust in chop and after a jump. The [Blackjack 24 V2 manual](https://www.horizonhobby.com/on/demandware.static/-/Sites-horizon-master/default/dwb8263aed/Manuals/PRB08049_MANUAL_EN.pdf#page=7) describes the effect of choppy water at speed.
+Watch the thin trail behind the boat in [MrMad2424's 4S Blackjack pass](https://www.youtube.com/watch?v=suuuOmUcCkg&t=272s). Make a wide arc and lift off. Look for the bow settling and the wake spreading along the line you took. Hulls ride over wakes, including their own. The propeller can temporarily lose thrust in chop and after a jump. The [Blackjack 24 V2 manual](https://www.horizonhobby.com/on/demandware.static/-/Sites-horizon-master/default/dwb8263aed/Manuals/PRB08049_MANUAL_EN.pdf#page=7) describes the effect of choppy water at speed.
 
-The videos provide visual references. Motor response, tire forces, hull angles and propeller engagement are estimates. The handling tests in **npm test** measure simulation behavior only. For example, starting at 10 m/s on level pavement, the simulated MT14R coasts down to 9.30 m/s in half a second with no drag brake and 5.93 m/s at 70%.
+The videos provide visual references. Motor response, tire forces, hull angles and propeller engagement are estimates. The handling tests in **npm test** measure simulation behavior only. For example, starting at 10 m/s on level pavement, the simulated MT14R coasts down to 9.51 m/s in half a second with no drag brake and 6.45 m/s at 70%.
 
 ### Reference cars
 
@@ -144,7 +154,7 @@ Select joystick mode on the radio, focus the game and press a controller button.
 
 ## Development
 
-Run **npm run previews** after changing the vehicle meshes or factory paint. The browser and Windows builds share the generated WebP images in docs. After building, run **node browse-test.cjs** to verify that browsing stock vehicles does not render the world or request its textures. Run **node season-test.cjs** to check seasonal selection and persistence across the ten maps in muted Chrome. Run **npm run measure** for the reference performance table and response checks across 65 configurations. **npm run tracks** checks additional layouts. **npm run controller** exercises a simulated gamepad in installed Chrome. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
+Run **npm run previews** after changing the vehicle meshes or factory paint. The browser and Windows builds share the generated WebP images in docs. After building, run **node browse-test.cjs** to verify that browsing stock vehicles does not render the world or request its textures. Run **node season-test.cjs** to check seasonal selection and persistence across the ten maps in muted Chrome. Run **npm run measure** for the reference performance table and response checks across 65 configurations. **npm test** also checks every layout, a simulated gamepad in installed Chrome, racing between two copies, and running with the network cut. The automated route tests use scripted steering and throttle. They cover four outdoor circuits on land and water, all six land presets in the hall and the four additional land routes with the club truck.
 
 Use Node.js 24 and npm on Windows. Run **npm ci**, then **npm start**. Use **npm test** for motion checks and a desktop smoke test with simulated radio input. **npm run package** builds the Windows folder. **npm run build** refreshes the browser bundle under docs for GitHub Pages.
 

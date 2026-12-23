@@ -7,7 +7,7 @@ const { chromium } = require("playwright-core"),
   const browser = await chromium.launch({
     channel: "chrome",
     headless: true,
-    args: ["--mute-audio", "--enable-unsafe-swiftshader"],
+    args: ["--mute-audio", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
   });
   try {
     const page = await browser.newPage({
@@ -64,8 +64,16 @@ const { chromium } = require("playwright-core"),
         return route.fulfill({ path: require("path").resolve("docs", name) });
       });
     await page.goto(process.argv[2] || "https://slipstream.test/");
-    await page.waitForSelector("#skipHelp");
+    // The start screen works from the controller alone.
+    await page.waitForSelector("#startCar");
     await input("plug", 0, 1);
+    await contains("ui", "Controller ready");
+    await input("button", 15, 1);
+    await page.waitForFunction(() => document.activeElement.id === "startBoat");
+    await input("button", 15, 0);
+    await page.click("#startSchool");
+    await page.waitForSelector("#skipHelp");
+    await page.waitForFunction(() => document.getElementById("loading").hidden);
     await input("axis", 0, 0.65);
     await contains("lesson", "RT");
     await input("axis", 0, 0);

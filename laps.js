@@ -40,6 +40,7 @@ function test(layout, k, real, track = 0) {
       throw Error("Course missing grade");
     if (!indoor) console.log("Elevation span", layout, range.toFixed(2), "m");
   }
+  const trail_ = [];
   let s = reset(w),
     idx = 0;
   for (let frame = 0; frame < 120 * 230 && !s.crash && !s.finish; frame++) {
@@ -73,7 +74,7 @@ function test(layout, k, real, track = 0) {
       ].p;
     let angle = Math.atan2(p.x - s.x, s.z - p.z) + s.yaw;
     let a =
-      Math.atan2(Math.sin(angle), Math.cos(angle)) * (indoor ? 1.18 : 1.65) +
+      Math.atan2(Math.sin(angle), Math.cos(angle)) * (indoor ? (boat ? 1.6 : 1.18) : 1.65) +
       s.rate * (boat ? 0.17 : 0.05);
     // Brake before the steep downhill hairpin on the reverse ridge.
     const downhill = layout === 7 && track === 1 && idx >= 288 && idx < 320;
@@ -124,7 +125,9 @@ function test(layout, k, real, track = 0) {
       1 / 120,
       true,
     );
+    if (process.env.TRACE) trail_.push([s.x, s.z, s.v, s.side, s.height, s.support, s.pitch, s.roll, s.grade, s.bank, +s.air].map((q) => q.toFixed(2)).join(" "));
   }
+  if (process.env.TRACE && s.crash) console.log(trail_.slice(-40).join("\n"));
   if (!s.finish || s.penalty > 0)
     throw Error(
       [track, s.x, s.z, s.crash, s.penalty, s.v, s.beach] +
@@ -147,27 +150,27 @@ function test(layout, k, real, track = 0) {
     s.z.toFixed(1),
   );
 }
-for (let l = 0; l < 4; l++) {
-  test(l, 0, true);
-  test(l, 3, false);
-}
-for (let k = 0; k <= 2; k++) for (let r of [true, false]) test(4, k, r);
-
-for (let n = 5; n <= 8; n++) test(n, 0, true);
-
-if (process.argv.includes("--tracks")) {
-  test(5, 0, true, 4);
-  for (let l of [4, 5, 7, 8]) for (let j = 0; j < 3; j++) test(l, 3, false, j);
+// --tracks=i/n runs one slice of the full matrix so slices can run in parallel.
+const slice = process.argv.find((a) => a.startsWith("--tracks"));
+if (slice) {
+  const [part, parts] = (slice.split("=")[1] || "0/1").split("/").map(Number),
+    all = [];
+  all.push([5, 0, true, 4]);
+  for (let l of [4, 5, 7, 8]) for (let j = 0; j < 3; j++) all.push([l, 3, false, j]);
   for (let layout of [9, 10])
-    for (let j = 0; j < 3; j++) {
-      test(layout, 0, true, j);
-      test(layout, 3, false, j);
-    }
-  for (const track of [1, 2]) {
+    for (let j = 0; j < 3; j++) all.push([layout, 0, true, j], [layout, 3, false, j]);
+  for (const track of [1, 2])
     for (let i = 0; i < 9; i++) {
-      test(i, 0, true, track);
-      if (i < 4) test(i, 3, false, track);
+      all.push([i, 0, true, track]);
+      if (i < 4) all.push([i, 3, false, track]);
     }
+  for (const i of [5, 6]) all.push([i, 0, true, 3]);
+  all.forEach((a, i) => i % parts === part && test(...a));
+} else {
+  for (let l = 0; l < 4; l++) {
+    test(l, 0, true);
+    test(l, 3, false);
   }
-  for (const i of [5, 6]) test(i, 0, true, 3);
+  for (let k = 0; k <= 2; k++) for (let r of [true, false]) test(4, k, r);
+  for (let n = 5; n <= 8; n++) test(n, 0, true);
 }

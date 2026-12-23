@@ -1,5 +1,23 @@
 import { clamp } from "./sim";
 export let keys = new Set();
+// A tap can start and end between two frames of a slow screen. Hold it until
+// the game has looked at it once.
+const fresh = new Set(),
+  ended = new Set();
+export function keyDown(code) {
+  keys.add(code);
+  fresh.add(code);
+  ended.delete(code);
+}
+export function keyUp(code) {
+  if (keys.has(code) && fresh.has(code)) ended.add(code);
+  else keys.delete(code);
+}
+export function keysSeen() {
+  for (const c of ended) keys.delete(c);
+  ended.clear();
+  fresh.clear();
+}
 export const pads = () =>
   Array.from(navigator.getGamepads?.() || []).filter(Boolean);
 const channels = (p) => [...p.axes, ...p.buttons.map((b) => b.value)];
@@ -31,7 +49,9 @@ let device,
   stage = -1,
   base,
   bindings,
-  previous;
+  previous,
+  watch = null,
+  jitter = 0;
 export function connect(p) {
   device = p;
   stage = -1;
@@ -150,6 +170,8 @@ export function radio() {
     radio();
   };
   function prompt() {
+    watch = null;
+    if (stage >= 0) watch = { since: performance.now(), low: null, high: null, press: () => q("capture").click(), bound: (i, d) => bindings.some(([j, , e]) => j === i && d * e > 0) };
     q("wizard").innerHTML =
       '<div class=row><button id="capture">' +
       [
@@ -162,8 +184,23 @@ export function radio() {
         "Save mapping",
       ][stage + 1] +
       "</button>" +
+      (stage === 4 ? "<button id=noBrake>No brake on my radio</button>" : "") +
       (stage >= 0 ? "<button id=cancel>Cancel</button>" : "") +
-      '</div><p id="info"></p>';
+      '</div>' +
+      (stage >= 0
+        ? '<strong class="step">' +
+          ["Let go of everything", "Steer full right and hold", "Steer full left and hold", "Full throttle and hold", "Full brake and hold", "Let go to save"][stage] +
+          '</strong><div class="hold"><i id="holdBar"></i></div>'
+        : "") +
+      '<p id="info"></p>';
+    if (q("noBrake"))
+      q("noBrake").onclick = () => {
+        // Throttle that rests at the bottom: there is nothing below it.
+        const [i, o, d] = bindings[2];
+        bindings.push([i, o, -d]);
+        stage++;
+        prompt();
+      };
     if (q("cancel")) q("cancel").onclick = radio;
     q("capture").onclick = () => {
       let now = current();
@@ -172,6 +209,8 @@ export function radio() {
       if (stage === 0) {
         base = v;
         bindings = [];
+        // A jittery stick gets a wider dead zone.
+        jitter = watch?.low ? Math.max(...v.map((_, i) => watch.high[i] - watch.low[i])) : 0;
       }
       if (stage > 0 && stage < 5) {
         let diff = v.map((a, i) => a - base[i]),
@@ -191,6 +230,7 @@ export function radio() {
       }
       if (stage === 5) {
         conf.bindings = bindings;
+        conf.dead = Math.min(20, Math.max(5, Math.round(jitter * 130 + 3)));
         conf.flip = conf.rev = false;
         conf.trim = 0;
         save();
@@ -203,12 +243,49 @@ export function radio() {
         q("info").textContent =
           stage === 5
             ? bindings.map(([i]) => name(i, now)).join(" / ")
-            : "Hold the indicated control and click the button above.";
+            : "It moves on by itself. You can also click the button.";
     };
   }
   prompt();
 }
+// Hands-free mapping. A person holding a radio has no hand for the mouse, so a
+// control held steady for a moment counts as the click.
+function follow() {
+  const now = current();
+  if (stage < 0 || !watch || !now || !q("holdBar")) return;
+  const v = channels(now),
+    t = performance.now();
+  let done = 0;
+  if (stage === 0) {
+    watch.low = watch.low ? watch.low.map((x, i) => Math.min(x, v[i])) : v.slice();
+    watch.high = watch.high ? watch.high.map((x, i) => Math.max(x, v[i])) : v.slice();
+    if (v.some((_, i) => watch.high[i] - watch.low[i] > 0.12)) {
+      watch.low = watch.high = null;
+      watch.since = t;
+    }
+    done = (t - watch.since) / 1400;
+  } else {
+    const d = v.map((x, i) => x - base[i]),
+      i = d.reduce((b, x, j) => (Math.abs(x) > Math.abs(d[b]) ? j : b), 0),
+      far = Math.abs(d[i]);
+    if (stage === 5) {
+      if (far > 0.15) watch.since = t;
+      done = (t - watch.since) / 900;
+    } else {
+      const good = far > 0.4 && !watch.bound(i, d[i]),
+        steady = watch.last !== undefined && watch.i === i && Math.abs(d[i]) > watch.last - 0.03;
+      if (!good || !steady) watch.since = t;
+      watch.last = good ? Math.max(watch.i === i ? watch.last || 0 : 0, far) : 0;
+      if (good && far < watch.last - 0.03) watch.last = far;
+      watch.i = i;
+      done = (t - watch.since) / 700;
+    }
+  }
+  q("holdBar").style.width = Math.min(100, done * 100) + "%";
+  if (done >= 1) watch.press();
+}
 export function meters(input) {
+  follow();
   for (let i = 0; i < 2; i++) {
     let v = input[i] * 50;
     q("bar" + i).style.cssText =

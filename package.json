@@ -4,18 +4,21 @@
   "private": true,
   "scripts": {
     "previews": "node bake-previews.cjs",
-    "controller": "node controller-test.cjs",
-    "tracks": "esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs --tracks",
     "measure": "esbuild report.js --bundle --platform=node --outfile=dist/report.cjs && node dist/report.cjs",
-    "build": "esbuild main.js --bundle --minify --outfile=docs/bundle.js",
+    "build": "esbuild main.js --bundle --minify --outfile=docs/bundle.js && esbuild race-main.js --bundle --platform=node --minify --outfile=docs/race-server.cjs",
     "start": "npm run build && electron docs",
-    "test": "npm run build && esbuild drills.js --bundle --platform=node --outfile=dist/drills.cjs && node dist/drills.cjs && esbuild steering.js --bundle --platform=node --outfile=dist/steering.cjs && node dist/steering.cjs && esbuild terrain-check.js --bundle --platform=node --outfile=dist/terrain-check.cjs && node dist/terrain-check.cjs && esbuild handling.js --bundle --platform=node --outfile=dist/handling.cjs && node dist/handling.cjs && esbuild laps.js --bundle --platform=node --outfile=dist/laps.cjs && node dist/laps.cjs && npm run measure && esbuild view-check.js --bundle --platform=node --outfile=dist/view.cjs && node dist/view.cjs && esbuild display-check.js --bundle --platform=node --outfile=dist/display.cjs && node dist/display.cjs && node test.cjs",
-    "package": "npm run build && node package.cjs"
+    "test": "npm run build && node check.cjs --app --tracks",
+    "package": "npm run build && node package.cjs",
+    "pace": "esbuild pace.js --bundle --platform=node --outfile=dist/pace.cjs && node dist/pace.cjs",
+    "test:quick": "node check.cjs",
+    "lab": "esbuild lab.js --bundle --platform=node --outfile=dist/lab.cjs && node dist/lab.cjs",
+    "bench": "npm run build && node bench.cjs docs"
   },
   "dependencies": {
-    "three": "0.180.0",
     "electron": "39.8.10",
     "esbuild": "0.28.2",
-    "playwright-core": "1.66.0"
+    "playwright-core": "1.66.0",
+    "three": "0.180.0",
+    "ws": "8.23.4"
   }
 }

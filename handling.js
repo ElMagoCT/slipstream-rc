@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { profiles } from "./measure";
 import { step, reset } from "./sim";
-import { createWake } from "./wake";
-import { Scene } from "three";
+import { wakeField } from "./wake";
 
 function rig(index, opts = {}) {
   const spec = profiles[index],
@@ -60,19 +59,18 @@ for (let i = 3; i < profiles.length; i++) {
   let cruise = flat.s.pitch;
   flat.run(36, 0);
   assert(flat.s.pitch < cruise);
-  const scene = new Scene(),
-    draw = createWake(scene),
+  const field = wakeField(),
     tape = [];
   for (let j = 0; j < 100; j++) {
     tape.push({ ...flat.s });
     flat.run(3, 0.44, 0.25);
   }
-  draw(flat.s, tape, flat.spec);
-  let g = scene.children[0].geometry;
+  field.lay("own", flat.s, tape, flat.spec);
+  let g = field.trail("own").geo;
   assert(
     g.drawRange.count > 0 && g.attributes.position.array.every(Number.isFinite),
   );
-  draw(tape[0], tape, flat.spec);
+  field.lay("own", tape[0], tape, flat.spec);
   assert.equal(g.drawRange.count, 0);
   console.log(
     flat.spec.name,

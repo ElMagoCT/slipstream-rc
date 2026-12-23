@@ -6,7 +6,7 @@ const path = require("node:path");
   const browser = await chromium.launch({
     channel: "chrome",
     headless: true,
-    args: ["--mute-audio", "--enable-unsafe-swiftshader"],
+    args: ["--mute-audio", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
   });
   try {
     const p = await browser.newPage({ viewport: { width: 1160, height: 720 } });

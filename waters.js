@@ -5,16 +5,31 @@ const hall = [21, 0, 8, 6.6, [-12.22, 30, -6.86, 6.86], "Test tank"];
 const campus = [-78, 9, 8, 60, [-112, 20, -52, 71], "Chapel river"];
 const ridge = [0, 93, 72, 10, [-120, 120, -107, 107], "Mesa reservoir"];
 const depot = [-50, 0, 11, 21, [-62, 39, -23, 23], "Flooded bay"];
+// Rock islands in the reservoir: x, z, radius. They are what the weave goes round.
+const rocks = { 7: [[-36, 88.6, 1.5], [-12, 88.6, 1.5], [12, 88.6, 1.5], [36, 88.6, 1.5]] };
+// Fast run along the far bank, then weave back between the islands.
+const weave = [
+  [-20, 100], [5, 100.2], [30, 99.6], [48, 100], [57, 98.4], [61, 94.2], [57.5, 89.6], [49, 86.4],
+  [42.5, 87.6], [36, 92.6], [30, 91.6], [24, 88.6], [18, 85.8], [12, 84.8], [6, 85.8], [0, 88.6], [-6, 91.6], [-12, 92.6], [-18, 91.6], [-24, 88.6], [-30, 85.8], [-36, 84.8], [-42, 86.2],
+  [-49, 89.2], [-56, 90], [-60.5, 93.6], [-57.5, 98], [-48, 100],
+];
+const weaveShort = [...weave.slice(1, 16), [-5, 93.4], [-3, 98.4]];
 export function basinFor(layout) {
   const data = [hall, campus, campus, ridge, depot][layout - 4];
   if (!data) return null;
   const [x, z, a, b, bounds, name] = data;
-  const bank = (X, Z) => Math.max(Math.abs(X - x) - a, Math.abs(Z - z) - b);
+  const islands = rocks[layout] || [];
+  const bank = (X, Z) => {
+    let d = Math.max(Math.abs(X - x) - a, Math.abs(Z - z) - b);
+    for (const [i, j, r] of islands) d = Math.max(d, r - Math.hypot(X - i, Z - j));
+    return d;
+  };
   const stand =
     layout === 4 ? [11.6, 0] : layout === 7 ? [0, 81] : [x + a + 1.4, z];
-  return { x, z, a, b, bounds, bank, stand, name };
+  return { x, z, a, b, bounds, bank, stand, name, islands, path: layout === 7 ? weave : null };
 }
-export function circuit({ x, z, a, b }, track) {
+export function circuit({ x, z, a, b, path }, track) {
+  if (path) return track === 2 ? weaveShort : path;
   const wide = a > b,
     r = Math.min(a, b) * 0.56,
     run =
@@ -56,6 +71,18 @@ export function waterDetails(scene, pool, boat, gates) {
       const end = new T.Mesh(new T.BoxGeometry(18, 0.4, 1), edge);
       end.position.set(-78, -0.2, side < 0 ? -51.5 : 70);
       scene.add(end);
+    }
+  }
+  const boulder = new T.MeshStandardMaterial({ color: 0x9a6a50, roughness: 0.95, flatShading: true });
+  for (const [i, [X, Z, r]] of pool.islands.entries()) {
+    for (let k = 0; k < 6; k++) {
+      const rock = new T.Mesh(new T.IcosahedronGeometry(1, 0), boulder),
+        a = k * 1.05 + i;
+      rock.position.set(X + (k ? Math.cos(a) * r * 0.6 : 0), 0, Z + (k ? Math.sin(a) * r * 0.6 : 0));
+      rock.scale.set(r * (k ? 0.42 : 0.72), r * (k ? 0.2 + 0.05 * (k % 3) : 0.46), r * (k ? 0.4 : 0.68));
+      rock.rotation.y = a * 2.3;
+      rock.castShadow = rock.receiveShadow = true;
+      scene.add(rock);
     }
   }
   if (!boat) return;
